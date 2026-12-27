@@ -26,6 +26,7 @@ public class CoreClassLoader extends URLClassLoader {
     }
 
     private static CoreLog log;
+    private final CoreLog instanceLog;
     /**
      * Creates a new jar-in-jar class loader.
      *
@@ -34,8 +35,27 @@ public class CoreClassLoader extends URLClassLoader {
      * @throws LoadingException if something unexpectedly bad happens
      */
     public CoreClassLoader(ClassLoader loaderClassLoader, String jarResourcePath, CoreLog paramlog) {
-        super(new URL[]{extractJar(loaderClassLoader, jarResourcePath,paramlog)}, loaderClassLoader);
-        
+        super(extractJarUrls(loaderClassLoader, jarResourcePath, paramlog), loaderClassLoader);
+        this.instanceLog = paramlog;
+    }
+
+    private void logError(String message, Throwable error) {
+        CoreLog activeLog = this.instanceLog != null ? this.instanceLog : log;
+        if (activeLog != null) {
+            if (error instanceof Exception) {
+                activeLog.error(message, (Exception) error);
+            } else {
+                activeLog.error(message);
+                if (error != null) {
+                    error.printStackTrace();
+                }
+            }
+        } else {
+            System.err.println(message);
+            if (error != null) {
+                error.printStackTrace();
+            }
+        }
     }
 
     public void addJarToClasspath(URL url) {
@@ -44,7 +64,7 @@ public class CoreClassLoader extends URLClassLoader {
 
     public void deleteJarResource() {
         URL[] urls = getURLs();
-        if (urls.length == 0) {
+        if (urls == null || urls.length == 0 || urls[0] == null) {
             return;
         }
         try {
@@ -70,23 +90,29 @@ public class CoreClassLoader extends URLClassLoader {
         try {
             plugin = loadClass(bootstrapClass).asSubclass(CoreLoader.class);
         } catch (ReflectiveOperationException e) {
-        	log.error("Unable to load the plugin bootstrap class", e);
+        	logError("Unable to load the plugin bootstrap class", e);
         	return null;
         }
         Constructor<? extends CoreLoader> constructor;
         try {
             constructor = plugin.getConstructor(loaderPluginType);
         } catch (ReflectiveOperationException e) {
-        	log.error("Unable to get the plugin bootstrap constructor", e);
+        	logError("Unable to get the plugin bootstrap constructor", e);
         	return null;
         }
         try {
             return constructor.newInstance(loaderPlugin);
         } catch (ReflectiveOperationException e) {
-        	log.error("Unable to create bootstrap plugin instance", e);
+        	logError("Unable to create bootstrap plugin instance", e);
         	return null;
         }
     }
+
+    private static URL[] extractJarUrls(ClassLoader loaderClassLoader, String jarResourcePath, CoreLog paramlog) {
+        URL extracted = extractJar(loaderClassLoader, jarResourcePath, paramlog);
+        return extracted != null ? new URL[]{extracted} : new URL[0];
+    }
+
     /**
      * Extracts the "jar-in-jar" from the loader plugin into a temporary file,
      * then returns a URL that can be used by the {@link JarInJarClassLoader}.
@@ -96,7 +122,9 @@ public class CoreClassLoader extends URLClassLoader {
      * @return a URL to the extracted file
      */
     private static URL extractJar(ClassLoader loaderClassLoader, String jarResourcePath,CoreLog paramlog) {
-    	log = paramlog;
+    	if (paramlog != null) {
+    		log = paramlog;
+    	}
         // get the jar-in-jar resource
         URL jarInJar = loaderClassLoader.getResource(jarResourcePath);
         if (jarInJar == null) {

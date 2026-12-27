@@ -1,9 +1,9 @@
 package com.pedrojm96.core.inventory;
 
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 import org.bukkit.Material;
 import org.bukkit.entity.Player;
@@ -34,7 +34,7 @@ public class CoreItem {
 	 private List<String> lore;
 	 private List<String> commands;
 	 private int delay;
-	 private Map<String, Long> cooldown = new HashMap<String, Long>();
+	 private Map<String, Long> cooldown = new ConcurrentHashMap<String, Long>();
 	 private String skull = null;
 	 private  boolean enchant_glow;
 	 private  boolean version_check;
@@ -42,6 +42,35 @@ public class CoreItem {
 	 private String no_version_message = "It is only available in the <version> versions.";
 	 public Map<String, Long> getCooldown(){
 		 return this.cooldown;
+	 }
+
+	 /**
+	  * Elimina las entradas de cooldown ya expiradas para evitar crecimiento indefinido en memoria.
+	  */
+	 public void cleanupExpiredCooldowns() {
+		 if (this.delay <= 0 || this.cooldown.isEmpty()) {
+			 return;
+		 }
+		 long cutoff = System.currentTimeMillis() - ((long) this.delay * 1000L);
+		 this.cooldown.entrySet().removeIf(entry -> entry.getValue() == null || entry.getValue().longValue() < cutoff);
+	 }
+
+	 /**
+	  * Limpia el cooldown asociado al nombre de jugador indicado.
+	  */
+	 public void clearCooldown(String playerName) {
+		 if (playerName != null) {
+			 this.cooldown.remove(playerName);
+		 }
+	 }
+
+	 /**
+	  * Limpia el cooldown asociado al jugador indicado.
+	  */
+	 public void clearCooldown(Player player) {
+		 if (player != null) {
+			 clearCooldown(player.getName());
+		 }
 	 }
 	 
 	 public CoreItem(Material material)
@@ -224,7 +253,11 @@ public class CoreItem {
 		    		c.execute();
 	    		}
 	    	}else{
-	    		if(!cooldown.containsKey(s.getName())){
+	    		if (cooldown.size() > 64) {
+	    			cleanupExpiredCooldowns();
+	    		}
+	    		Long lastObj = cooldown.get(s.getName());
+	    		if(lastObj == null){
 		    	  long t = System.currentTimeMillis();
 		    	  cooldown.put(s.getName(), t);
 		    	  for(String ss : this.commands){
@@ -232,21 +265,19 @@ public class CoreItem {
 		    		  c.execute();
 			      }
 		    	}else{
-		    		int segundos = Integer.valueOf(this.delay);
-		        	int mil = 1000;
-		        	long dm = segundos*mil;
+		        	long dm = (long) this.delay * 1000L;
 		        	long t = System.currentTimeMillis();
-		        	long ptime = t-dm;
-		        	long las = cooldown.get(s.getName());
-		        	if(las<ptime){
+		        	long ptime = t - dm;
+		        	long las = lastObj.longValue();
+		        	if(las < ptime){
 		        		for(String ss : this.commands){
 		        			CoreExecuteComands c = new CoreExecuteComands(s,ss,plugin.getInstance(),prefix);
 				    		c.execute();
 				        }
 		        		cooldown.put(s.getName(), t);
 		        	}else{
-		        		long left = las-ptime;
-		        		double leftSeng = Double.valueOf(left)/Double.valueOf(1000);
+		        		long left = las - ptime;
+		        		double leftSeng = ((double) left) / 1000.0D;
 		        		String m = click_wait.replaceAll("<time>", String.valueOf(leftSeng));
 		        		CoreColor.message(s, m);
 		        	}

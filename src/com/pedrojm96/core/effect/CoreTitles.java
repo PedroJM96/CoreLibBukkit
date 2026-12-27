@@ -10,9 +10,11 @@ import com.pedrojm96.core.CoreVersion;
 
 /**
  * Contiene los metodos para enviar titulos y sutitulos a los jugadores en el servidor de minecraft implementando la api de bukkt/spigot.
+ * Prioriza la API nativa {@link Player#sendTitle(String, String, int, int, int)} en 1.11+ (1.11–1.21+)
+ * y mantiene fallback NMS legacy para versiones anteriores (1.8–1.10).
  * 
  * @author PedroJM96
- * @version 1.5 05-09-2022
+ * @version 2.0
  *
  */
 public class CoreTitles {
@@ -57,11 +59,23 @@ public class CoreTitles {
 	 */
 	public static void sendTitles(Player player, Integer fadeIn, Integer stay, Integer fadeOut, String title, String subtitle)
 	{
-		if(CoreVersion.getVersion().esMayorIgual(CoreVersion.v1_17)) {
-			 player.sendTitle(title, subtitle, fadeIn, stay, fadeOut);
-		}else {
-			send(player, fadeIn <= 0 ? 20 : fadeIn , stay <= 0 ? 50 : stay ,fadeOut <= 0 ? 10 : fadeOut , CoreColor.colorCodes(title), CoreColor.colorCodes(subtitle));
-		}	
+		if (player == null) {
+			return;
+		}
+		int fIn = (fadeIn == null || fadeIn <= 0) ? 20 : fadeIn;
+		int st = (stay == null || stay <= 0) ? 50 : stay;
+		int fOut = (fadeOut == null || fadeOut <= 0) ? 10 : fadeOut;
+		String coloredTitle = CoreColor.colorCodes(title);
+		String coloredSubtitle = CoreColor.colorCodes(subtitle);
+		if(CoreVersion.getVersion().esMayorIgual(CoreVersion.v1_11)) {
+			try {
+				player.sendTitle(coloredTitle, coloredSubtitle, fIn, st, fOut);
+				return;
+			} catch (NoSuchMethodError fallback) {
+				// Fallback NMS si el servidor no expone Player#sendTitle(String,String,int,int,int)
+			}
+		}
+		send(player, fIn, st, fOut, coloredTitle, coloredSubtitle);
 	}
 	
 	private static void send(Player player, Integer fadeIn, Integer stay, Integer fadeOut, String title, String subtitle)

@@ -3,6 +3,7 @@ package com.pedrojm96.core.effect;
 import java.lang.reflect.Field;
 import java.util.UUID;
 
+import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 
 import com.pedrojm96.core.CoreReflection;
@@ -12,13 +13,13 @@ import com.pedrojm96.core.effect.CoreBossBar.Style;
  * Objeto que contiene los metodos del falso BossBar en la versiones superiores a la 1.9 y menores a la 1.17 del servidor de minecraft implementando la api de bukkt/spigot.
  * 
  * @author PedroJM96
- * @version 1.2 05-09-2022
+ * @version 1.3
  *
  */
 public class FakeBossBarPos_1_9 implements FakeBossBar{
 	private UUID uuid;
 	private String name;
-	private Player player;
+	private final UUID playerUuid;
 	private boolean send = false;
 	private Object PacketPlayOutBoss;
 	private float progress;
@@ -35,7 +36,7 @@ public class FakeBossBarPos_1_9 implements FakeBossBar{
 	public FakeBossBarPos_1_9(Player player, String mensaje,Color color,Style style,float pro) {
 		this.name = mensaje;
 		this.uuid = UUID.randomUUID();
-		this.player = player;
+		this.playerUuid = player != null ? player.getUniqueId() : null;
 		this.color = color;
 		this.style = style;	    
 		if(pro>0) {
@@ -50,6 +51,14 @@ public class FakeBossBarPos_1_9 implements FakeBossBar{
 		}catch (Exception e) {
 			e.printStackTrace();
 		}
+	}
+
+	private Player resolveOnlinePlayer() {
+		if (this.playerUuid == null) {
+			return null;
+		}
+		Player target = Bukkit.getPlayer(this.playerUuid);
+		return (target != null && target.isOnline()) ? target : null;
 	}
 	
 	@SuppressWarnings("deprecation")
@@ -101,6 +110,11 @@ public class FakeBossBarPos_1_9 implements FakeBossBar{
 	@Override
 	public void destroy() {
 		try {
+			Player player = resolveOnlinePlayer();
+			if (player == null || PacketPlayOutBoss == null) {
+				this.send = false;
+				return;
+			}
 			Field bField = PacketPlayOutBoss.getClass().getDeclaredField("b");
 	        bField.setAccessible(true);
 	        bField.set(PacketPlayOutBoss, PacketPlayOutBoss_ActionClass.getEnumConstants()[1]);//Action.Remove
@@ -115,6 +129,10 @@ public class FakeBossBarPos_1_9 implements FakeBossBar{
 	@Override
 	public void send() {
 		try {
+			Player player = resolveOnlinePlayer();
+			if (player == null || PacketPlayOutBoss == null) {
+				return;
+			}
 			Field bField = PacketPlayOutBoss.getClass().getDeclaredField("b");
 	        bField.setAccessible(true);
 	        bField.set(PacketPlayOutBoss, PacketPlayOutBoss_ActionClass.getEnumConstants()[0]);//Action.Add 
@@ -128,6 +146,11 @@ public class FakeBossBarPos_1_9 implements FakeBossBar{
 
 	private void update() {
 		try {
+			Player player = resolveOnlinePlayer();
+			if (player == null || PacketPlayOutBoss == null) {
+				this.send = false;
+				return;
+			}
 			if(isProgress) {
 				Field bField = PacketPlayOutBoss.getClass().getDeclaredField("b");
 			    bField.setAccessible(true);

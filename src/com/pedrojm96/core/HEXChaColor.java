@@ -32,13 +32,7 @@ public class HEXChaColor {
 		if(nonColoredText.isEmpty()){
         	return nonColoredText;
         }
-		if(nonColoredText.length() <= 0){
-        	return nonColoredText;
-        }
-		if(nonColoredText == ""){
-        	return nonColoredText;
-        }
-        if(nonColoredText == " "){
+        if(" ".equals(nonColoredText)){
         	return nonColoredText;
         }
         String coloredText = color(nonColoredText);

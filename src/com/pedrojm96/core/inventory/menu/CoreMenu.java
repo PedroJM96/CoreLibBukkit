@@ -366,19 +366,18 @@ public class CoreMenu {
 						mate_data = nodo.getString("material-old");
 					}
 				}
-				if(Material.getMaterial(mate_data.contains(":") ? mate_data.split(":")[0].trim().toUpperCase() : mate_data.toUpperCase()) == null) {
-					plugin.getLog().error("Menu-Item: The item " + key + " has an invalid item Material: " + (mate_data.contains(":") ? mate_data.split(":")[0].trim().toUpperCase() : mate_data.toUpperCase()) + ".");
+				String rawMat = mate_data.contains(":") ? mate_data.split(":")[0].trim().toUpperCase() : mate_data.toUpperCase();
+				Material resolvedMat = CoreMaterial.matchMaterial(rawMat);
+				if(resolvedMat == null) {
+					plugin.getLog().error("Menu-Item: The item " + key + " has an invalid item Material: " + rawMat + ".");
 				}else {
-					String mate;
 					short data;
 					if(mate_data.contains(":")) {
-						mate = mate_data.split(":")[0].trim().toUpperCase();
 						data = Short.valueOf(mate_data.split(":")[1].trim());
 					}else {
-						mate = mate_data.toUpperCase();
 						data = Short.valueOf((short)nodo.getInt("data"));
 					}
-					CoreMenuItem item = new CoreMenuItem(Material.getMaterial(mate));
+					CoreMenuItem item = new CoreMenuItem(resolvedMat);
 					item.setPerm(nodo.getString("permission"));
 					item.setName(nodo.getString("name"));
 					item.setMaxrows(rows);

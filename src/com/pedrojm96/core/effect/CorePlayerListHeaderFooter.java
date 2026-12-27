@@ -12,9 +12,11 @@ import com.pedrojm96.core.CoreVersion;
 
 /**
  * Contiene los metodos para enviar el header y el footer de la lista de jugadores.
+ * Prioriza la API nativa {@link Player#setPlayerListHeaderFooter(String, String)} desde 1.13.1+ (1.13.1–1.21+)
+ * y mantiene fallback NMS legacy unicamente para <=1.13.
  * 
  * @author PedroJM96
- * @version 1.5 05-09-2022
+ * @version 2.0
  *
  */
 public class CorePlayerListHeaderFooter {
@@ -37,13 +39,16 @@ public class CorePlayerListHeaderFooter {
 	public static void sendHeaderFooter(Player player, String header, String footer) {
 		try
 		{
-	    	if(CoreVersion.getVersion().esMenorIgual(CoreVersion.v1_13) ) {
-	    		sendPre1_13_1(player,header,footer);
-	    	}else if(CoreVersion.getVersion().esMenorIgual(CoreVersion.v1_16_x) ){
-	    		sendPos1_13_1(player,header,footer);
-	    	}else {
-	    		player.setPlayerListHeaderFooter(header, footer);
+	    	if(CoreVersion.getVersion().esMayorIgual(CoreVersion.v1_13_1)) {
+	    		try {
+	    			player.setPlayerListHeaderFooter(header, footer);
+	    			return;
+	    		} catch (NoSuchMethodError fallback) {
+	    			sendPos1_13_1(player,header,footer);
+	    			return;
+	    		}
 	    	}
+	    	sendPre1_13_1(player,header,footer);
 		}
 		catch (Exception ex)
 		{

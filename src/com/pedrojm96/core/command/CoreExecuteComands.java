@@ -158,8 +158,11 @@ public class CoreExecuteComands {
 	    else
 	    {
 	      this.player.setOp(true);
-	      this.player.chat("/" + this.command);
-	      this.player.setOp(false);
+	      try {
+	          this.player.chat("/" + this.command);
+	      } finally {
+	          this.player.setOp(false);
+	      }
 	    }
 	}
 	

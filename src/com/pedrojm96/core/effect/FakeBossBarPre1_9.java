@@ -4,6 +4,7 @@ import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.Random;
+import java.util.UUID;
 
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
@@ -16,7 +17,7 @@ import com.pedrojm96.core.CoreReflection;
  * Objeto que contiene los metodos del falso BossBar en las versionnes iguales o inferiores a 1.8.8 del servidor de minecraft implementando la api de bukkt/spigot.
  * 
  * @author PedroJM96
- * @version 1.2 05-09-2022
+ * @version 1.3
  *
  */
 public class FakeBossBarPre1_9 implements FakeBossBar{
@@ -25,7 +26,7 @@ public class FakeBossBarPre1_9 implements FakeBossBar{
 	private float health = 0.0F;
 	private final float maxHealth = 300F;
 	private Object PacketPlayOutSpawnEntityLivin;
-	private Player player;
+	private final UUID playerUuid;
 	private boolean isProgress = false;
 	private Class<?> EntityClass = CoreReflection.getNMSClass("Entity");
 	private Class<?> DataWatcherClass = CoreReflection.getNMSClass("DataWatcher");
@@ -34,7 +35,7 @@ public class FakeBossBarPre1_9 implements FakeBossBar{
 	
 	public FakeBossBarPre1_9(Player player, String mensaje, float pro) {
 		this.name = mensaje;
-		this.player = player;
+		this.playerUuid = player != null ? player.getUniqueId() : null;
 		if(pro>0) {
 			isProgress = true;
 			this.health = pro;
@@ -43,17 +44,27 @@ public class FakeBossBarPre1_9 implements FakeBossBar{
 			this.health = this.maxHealth;
 		}
 		try {
-			createDragon();
+			if (player != null) {
+				createDragon(player);
+			}
 		} catch (Exception e) {
 			System.out.println("Please report the bug at: https://github.com/PedroJM96/CoreLibBukkit");
 			e.printStackTrace();
 		}
 	}
+
+	private Player resolveOnlinePlayer() {
+		if (this.playerUuid == null) {
+			return null;
+		}
+		Player target = Bukkit.getPlayer(this.playerUuid);
+		return (target != null && target.isOnline()) ? target : null;
+	}
 	
 	@SuppressWarnings("deprecation")
-	private void createDragon() throws Exception{
+	private void createDragon(Player player) throws Exception{
 		PacketPlayOutSpawnEntityLivin = PacketPlayOutSpawnEntityLivinClass.newInstance();
-		Location loc = makeLocation(this.player.getLocation());
+		Location loc = makeLocation(player.getLocation());
     	Field aField = PacketPlayOutSpawnEntityLivin.getClass().getDeclaredField("a");
         aField.setAccessible(true);
         aField.set(PacketPlayOutSpawnEntityLivin, Integer.valueOf(ID));
@@ -97,6 +108,11 @@ public class FakeBossBarPre1_9 implements FakeBossBar{
 	@Override
 	public void destroy() {
 		try {
+			Player player = resolveOnlinePlayer();
+			if (player == null) {
+				this.send = false;
+				return;
+			}
 			Class<?> PacketPlayOutEntityDestroy = CoreReflection.getNMSClass("PacketPlayOutEntityDestroy"); 
 			Object packet = PacketPlayOutEntityDestroy.newInstance();
 			Field a = PacketPlayOutEntityDestroy.getDeclaredField("a");
@@ -113,8 +129,12 @@ public class FakeBossBarPre1_9 implements FakeBossBar{
 	@Override
 	public void send(){
 		try {
+			Player player = resolveOnlinePlayer();
+			if (player == null || PacketPlayOutSpawnEntityLivin == null) {
+				return;
+			}
 			CoreReflection.sendPacket(player, PacketPlayOutSpawnEntityLivin);
-			teleport();
+			teleport(player);
 			this.send = true;
 		}catch (Exception e) {
 			System.out.println("Please report the bug at: https://github.com/PedroJM96/CoreLibBukkit");
@@ -122,21 +142,19 @@ public class FakeBossBarPre1_9 implements FakeBossBar{
 		}
 	}
 	
-	private void teleport() throws Exception{
-		//Location loc = getDragonLocation(this.player.getLocation());
-		Location loc = makeLocation(this.player.getLocation());
+	private void teleport(Player player) throws Exception{
+		Location loc = makeLocation(player.getLocation());
 		Constructor<?> constructorPacketPlayOutEntityTeleport = CoreReflection.getNMSClass("PacketPlayOutEntityTeleport").getConstructor(new Class[] { Integer.TYPE, Integer.TYPE, Integer.TYPE, Integer.TYPE, Byte.TYPE, Byte.TYPE, Boolean.TYPE });
 		Object packet = constructorPacketPlayOutEntityTeleport.newInstance(new Object[] { Integer.valueOf(this.ID), Integer.valueOf(loc.getBlockX() * 32), Integer.valueOf(loc.getBlockY() * 32), Integer.valueOf(loc.getBlockZ() * 32), Byte.valueOf((byte)((int)loc.getYaw() * 256 / 360)), Byte.valueOf((byte)((int)loc.getPitch() * 256 / 360)), Boolean.valueOf(false) });
 		CoreReflection.sendPacket(player, packet);
 	}
 	
-	private void sendMetaPacket() throws Exception{
+	private void sendMetaPacket(Player player) throws Exception{
 	     Constructor<?> constructorMeta = CoreReflection.getNMSClass("PacketPlayOutEntityMetadata").getConstructor(new Class[] { Integer.TYPE, DataWatcherClass, Boolean.TYPE });
 		 Object packet = constructorMeta.newInstance(new Object[] { Integer.valueOf(this.ID), getWatcher(), Boolean.valueOf(true) });
 		 CoreReflection.sendPacket(player, packet);
 	}
 	
-	@SuppressWarnings("removal")
 	public Object getWatcher() {
 		Object watcher = null;
 		try {
@@ -145,15 +163,15 @@ public class FakeBossBarPre1_9 implements FakeBossBar{
 			Method a = DataWatcherClass.getMethod("a", Integer.TYPE, Object.class);
 			a.invoke(watcher, 0, (byte) 32 ); // 0 --- 32   (0=visible) (32=invisible)
 			a.invoke(watcher, 6, (Float) (this.isProgress?health:this.maxHealth)); //barra de vida o progreso
-			a.invoke(watcher, 7, (Integer) 0); // desconosido
+			a.invoke(watcher, 7, Integer.valueOf(0)); // desconosido
 			a.invoke(watcher, 8, (Byte) (byte) 0); //desconosido
 			a.invoke(watcher, 10, name); //nombre
 			a.invoke(watcher, 2, name);//nombre
 			a.invoke(watcher, 11, (Byte) (byte) 1);//desconosido
-			a.invoke(watcher, 17, new Integer(0));
-			a.invoke(watcher, 18, new Integer(0));
-			a.invoke(watcher, 19, new Integer(0));
-			a.invoke(watcher, 20, new Integer(1000));
+			a.invoke(watcher, 17, Integer.valueOf(0));
+			a.invoke(watcher, 18, Integer.valueOf(0));
+			a.invoke(watcher, 19, Integer.valueOf(0));
+			a.invoke(watcher, 20, Integer.valueOf(1000));
 			
 		}catch (Exception e) {
 			System.out.println("Please report the bug at: https://github.com/PedroJM96/CoreLibBukkit");
@@ -200,12 +218,16 @@ public class FakeBossBarPre1_9 implements FakeBossBar{
 	  }
 
 	private void update() {
-		// TODO Auto-generated method stub
 		try {
-			if(isProgress) {
-				sendMetaPacket();
+			Player player = resolveOnlinePlayer();
+			if (player == null) {
+				this.send = false;
+				return;
 			}
-			teleport();
+			if(isProgress) {
+				sendMetaPacket(player);
+			}
+			teleport(player);
 		}catch (Exception e) {
 			e.printStackTrace();
 		}

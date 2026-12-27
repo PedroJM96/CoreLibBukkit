@@ -2,6 +2,8 @@ package com.pedrojm96.core;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 
 import org.bukkit.Bukkit;
 import org.bukkit.OfflinePlayer;
@@ -80,7 +82,7 @@ public class CoreVariables {
 				if(!permission.getName().equalsIgnoreCase("SuperPerms")) {
 					if(p.isOnline()) {
 						String g = permission.getPrimaryGroup(p);
-						if(g!=null || g !="" ) {
+						if(g != null && !g.trim().isEmpty()) {
 							newString = newString.replaceAll("<rank>", g);
 						}
 					}
@@ -124,9 +126,8 @@ public class CoreVariables {
 		if(placeholderAPI){
 			try{
 				newString = PlaceholderAPI.setPlaceholders(p, newString);
-				
 			}catch (Exception var11){
-		    	
+				Logger.getLogger(CoreVariables.class.getName()).log(Level.FINE, "Error replacing PlaceholderAPI placeholders for offline player", var11);
 		    }
 		}
 		if (superstatsAPI != null)

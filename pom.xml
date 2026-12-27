@@ -25,6 +25,26 @@
       </plugin>
     </plugins>
   </build> 
+  <profiles>
+    <profile>
+      <id>java9-plus-release-8</id>
+      <activation>
+        <jdk>[9,)</jdk>
+      </activation>
+      <build>
+        <plugins>
+          <plugin>
+            <artifactId>maven-compiler-plugin</artifactId>
+            <version>3.8.0</version>
+            <configuration>
+              <release>8</release>
+              <encoding>${project.build.sourceEncoding}</encoding>
+            </configuration>
+          </plugin>
+        </plugins>
+      </build>
+    </profile>
+  </profiles>
   <repositories>
 	<!--Spigot API-->
     <repository>
@@ -151,6 +171,12 @@
        <version>4.1.73.Final</version>
        <scope>provided</scope>
 	  </dependency>
+	  <dependency>
+       <groupId>io.netty</groupId>
+       <artifactId>netty-transport</artifactId>
+       <version>4.1.73.Final</version>
+       <scope>provided</scope>
+	  </dependency>
 
 	<dependency>
        <groupId>commons-lang</groupId>
@@ -173,6 +199,13 @@
     	<artifactId>mongo-java-driver</artifactId>
     	<version>3.4.2</version>
 		<scope>provided</scope>
+    </dependency>
+    <!--SuperStats-->
+    <dependency>
+        <groupId>com.pedrojm96</groupId>
+        <artifactId>SuperStats</artifactId>
+        <version>3.0.3</version>
+        <scope>provided</scope>
     </dependency>
     <!-- https://mvnrepository.com/artifact/com.googlecode.json-simple/json-simple -->
 	<dependency>

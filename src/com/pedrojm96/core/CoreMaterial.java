@@ -2,11 +2,14 @@ package com.pedrojm96.core;
 
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
+import org.bukkit.Tag;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.meta.Damageable;
 import org.bukkit.inventory.meta.ItemMeta;
 
 /**
@@ -20,6 +23,83 @@ public class CoreMaterial {
   
   private static Map<Integer, String> idpre113 = new HashMap<>();
   private static Map<Integer, String> idpos113 = new HashMap<>();
+  /**
+   * Alias de materiales legacy (1.8–1.12 / 1.20.2) a nombres modernos (1.13–26.4+).
+   * <p>
+   * Nota sobre {@code GRASS}: en configuraciones legacy se mapea a {@code GRASS_BLOCK}
+   * (bloque de cesped). Para hierba en 1.20.3–26.4+, use {@code SHORT_GRASS} explicitamente.
+   */
+  private static final Map<String, String[]> LEGACY_MATERIAL_ALIASES = new HashMap<>();
+
+  static {
+    LEGACY_MATERIAL_ALIASES.put("SIGN", new String[] { "OAK_SIGN" });
+    LEGACY_MATERIAL_ALIASES.put("SIGN_POST", new String[] { "OAK_SIGN" });
+    LEGACY_MATERIAL_ALIASES.put("WALL_SIGN", new String[] { "OAK_WALL_SIGN" });
+    // GRASS -> GRASS_BLOCK para el bloque legacy (en 1.20.3+ use SHORT_GRASS para hierba).
+    LEGACY_MATERIAL_ALIASES.put("GRASS", new String[] { "GRASS_BLOCK", "SHORT_GRASS" });
+    LEGACY_MATERIAL_ALIASES.put("LONG_GRASS", new String[] { "SHORT_GRASS", "TALL_GRASS" });
+    LEGACY_MATERIAL_ALIASES.put("WATCH", new String[] { "CLOCK" });
+    LEGACY_MATERIAL_ALIASES.put("WORKBENCH", new String[] { "CRAFTING_TABLE" });
+    LEGACY_MATERIAL_ALIASES.put("WOOD_DOOR", new String[] { "OAK_DOOR" });
+    LEGACY_MATERIAL_ALIASES.put("WOODEN_DOOR", new String[] { "OAK_DOOR" });
+    LEGACY_MATERIAL_ALIASES.put("WOOD_BUTTON", new String[] { "OAK_BUTTON" });
+    LEGACY_MATERIAL_ALIASES.put("WOOD_PLATE", new String[] { "OAK_PRESSURE_PLATE" });
+    LEGACY_MATERIAL_ALIASES.put("TRAP_DOOR", new String[] { "OAK_TRAPDOOR" });
+    LEGACY_MATERIAL_ALIASES.put("FENCE", new String[] { "OAK_FENCE" });
+    LEGACY_MATERIAL_ALIASES.put("FENCE_GATE", new String[] { "OAK_FENCE_GATE" });
+    LEGACY_MATERIAL_ALIASES.put("WOOD", new String[] { "OAK_PLANKS" });
+    LEGACY_MATERIAL_ALIASES.put("LOG", new String[] { "OAK_LOG" });
+    LEGACY_MATERIAL_ALIASES.put("LOG_2", new String[] { "ACACIA_LOG", "DARK_OAK_LOG" });
+    LEGACY_MATERIAL_ALIASES.put("LEAVES", new String[] { "OAK_LEAVES" });
+    LEGACY_MATERIAL_ALIASES.put("LEAVES_2", new String[] { "ACACIA_LEAVES", "DARK_OAK_LEAVES" });
+    LEGACY_MATERIAL_ALIASES.put("SAPLING", new String[] { "OAK_SAPLING" });
+    LEGACY_MATERIAL_ALIASES.put("BOAT", new String[] { "OAK_BOAT" });
+    LEGACY_MATERIAL_ALIASES.put("SKULL_ITEM", new String[] { "PLAYER_HEAD" });
+    LEGACY_MATERIAL_ALIASES.put("SKULL", new String[] { "PLAYER_HEAD" });
+    LEGACY_MATERIAL_ALIASES.put("BED", new String[] { "RED_BED" });
+    LEGACY_MATERIAL_ALIASES.put("BED_BLOCK", new String[] { "RED_BED" });
+    LEGACY_MATERIAL_ALIASES.put("WOOL", new String[] { "WHITE_WOOL" });
+    LEGACY_MATERIAL_ALIASES.put("STAINED_GLASS", new String[] { "WHITE_STAINED_GLASS" });
+    LEGACY_MATERIAL_ALIASES.put("STAINED_GLASS_PANE", new String[] { "WHITE_STAINED_GLASS_PANE" });
+    LEGACY_MATERIAL_ALIASES.put("STAINED_CLAY", new String[] { "WHITE_TERRACOTTA", "TERRACOTTA" });
+    LEGACY_MATERIAL_ALIASES.put("HARD_CLAY", new String[] { "TERRACOTTA" });
+    LEGACY_MATERIAL_ALIASES.put("THIN_GLASS", new String[] { "GLASS_PANE" });
+    LEGACY_MATERIAL_ALIASES.put("EXP_BOTTLE", new String[] { "EXPERIENCE_BOTTLE" });
+    LEGACY_MATERIAL_ALIASES.put("FIREWORK", new String[] { "FIREWORK_ROCKET" });
+    LEGACY_MATERIAL_ALIASES.put("FIREWORK_CHARGE", new String[] { "FIREWORK_STAR" });
+    LEGACY_MATERIAL_ALIASES.put("BOOK_AND_QUILL", new String[] { "WRITABLE_BOOK" });
+    LEGACY_MATERIAL_ALIASES.put("EYE_OF_ENDER", new String[] { "ENDER_EYE" });
+    LEGACY_MATERIAL_ALIASES.put("SULPHUR", new String[] { "GUNPOWDER" });
+    LEGACY_MATERIAL_ALIASES.put("ENCHANTMENT_TABLE", new String[] { "ENCHANTING_TABLE" });
+    LEGACY_MATERIAL_ALIASES.put("COMMAND", new String[] { "COMMAND_BLOCK" });
+    LEGACY_MATERIAL_ALIASES.put("SOIL", new String[] { "FARMLAND" });
+    LEGACY_MATERIAL_ALIASES.put("WATER_LILY", new String[] { "LILY_PAD" });
+    LEGACY_MATERIAL_ALIASES.put("WEB", new String[] { "COBWEB" });
+    LEGACY_MATERIAL_ALIASES.put("MOB_SPAWNER", new String[] { "SPAWNER" });
+    LEGACY_MATERIAL_ALIASES.put("IRON_FENCE", new String[] { "IRON_BARS" });
+    LEGACY_MATERIAL_ALIASES.put("NETHER_FENCE", new String[] { "NETHER_BRICK_FENCE" });
+    LEGACY_MATERIAL_ALIASES.put("REDSTONE_TORCH_ON", new String[] { "REDSTONE_TORCH" });
+    LEGACY_MATERIAL_ALIASES.put("DIODE", new String[] { "REPEATER" });
+    LEGACY_MATERIAL_ALIASES.put("REDSTONE_COMPARATOR", new String[] { "COMPARATOR" });
+    LEGACY_MATERIAL_ALIASES.put("GOLD_SWORD", new String[] { "GOLDEN_SWORD" });
+    LEGACY_MATERIAL_ALIASES.put("GOLD_PICKAXE", new String[] { "GOLDEN_PICKAXE" });
+    LEGACY_MATERIAL_ALIASES.put("GOLD_AXE", new String[] { "GOLDEN_AXE" });
+    LEGACY_MATERIAL_ALIASES.put("GOLD_SPADE", new String[] { "GOLDEN_SHOVEL" });
+    LEGACY_MATERIAL_ALIASES.put("GOLD_HOE", new String[] { "GOLDEN_HOE" });
+    LEGACY_MATERIAL_ALIASES.put("GOLD_HELMET", new String[] { "GOLDEN_HELMET" });
+    LEGACY_MATERIAL_ALIASES.put("GOLD_CHESTPLATE", new String[] { "GOLDEN_CHESTPLATE" });
+    LEGACY_MATERIAL_ALIASES.put("GOLD_LEGGINGS", new String[] { "GOLDEN_LEGGINGS" });
+    LEGACY_MATERIAL_ALIASES.put("GOLD_BOOTS", new String[] { "GOLDEN_BOOTS" });
+    LEGACY_MATERIAL_ALIASES.put("WOOD_SWORD", new String[] { "WOODEN_SWORD" });
+    LEGACY_MATERIAL_ALIASES.put("WOOD_PICKAXE", new String[] { "WOODEN_PICKAXE" });
+    LEGACY_MATERIAL_ALIASES.put("WOOD_AXE", new String[] { "WOODEN_AXE" });
+    LEGACY_MATERIAL_ALIASES.put("WOOD_SPADE", new String[] { "WOODEN_SHOVEL" });
+    LEGACY_MATERIAL_ALIASES.put("WOOD_HOE", new String[] { "WOODEN_HOE" });
+    LEGACY_MATERIAL_ALIASES.put("STONE_SPADE", new String[] { "STONE_SHOVEL" });
+    LEGACY_MATERIAL_ALIASES.put("IRON_SPADE", new String[] { "IRON_SHOVEL" });
+    LEGACY_MATERIAL_ALIASES.put("DIAMOND_SPADE", new String[] { "DIAMOND_SHOVEL" });
+    LEGACY_MATERIAL_ALIASES.put("TOTEM", new String[] { "TOTEM_OF_UNDYING" });
+  }
   
   static {
     idpre113.put(Integer.valueOf(0), "AIR");
@@ -958,30 +1038,186 @@ public class CoreMaterial {
   }
   
   
+  /**
+   * Resuelve un {@link Material} desde su nombre, aplicando alias legacy unicamente
+   * cuando {@link Material#matchMaterial(String)} y {@link Material#valueOf(String)} devuelven {@code null}.
+   * <p>
+   * Nota: {@code GRASS} se mapea a {@code GRASS_BLOCK} cuando no existe {@code GRASS} (1.20.3–26.4+).
+   * Para hierba corta en 1.20.3+, especifique {@code SHORT_GRASS}.
+   *
+   * @param name Nombre del material (con o sin prefijo {@code minecraft:}).
+   * @return {@link Material} encontrado o {@code null} si no existe equivalencia.
+   */
+  public static Material matchMaterial(String name) {
+    if (name == null) {
+      return null;
+    }
+    String normalized = name.trim().toUpperCase(Locale.ROOT);
+    if (normalized.isEmpty()) {
+      return null;
+    }
+    if (normalized.startsWith("MINECRAFT:")) {
+      normalized = normalized.substring("MINECRAFT:".length());
+    }
+    Material direct = resolveDirectMaterial(normalized);
+    if (direct != null) {
+      return direct;
+    }
+    String[] aliases = LEGACY_MATERIAL_ALIASES.get(normalized);
+    if (aliases != null) {
+      for (String candidate : aliases) {
+        Material resolved = resolveDirectMaterial(candidate);
+        if (resolved != null) {
+          return resolved;
+        }
+      }
+    }
+    return null;
+  }
+
+  private static Material resolveDirectMaterial(String upperName) {
+    try {
+      Material matched = Material.matchMaterial(upperName);
+      if (matched != null) {
+        return matched;
+      }
+    } catch (Throwable ignored) {
+      // Continuar con valueOf.
+    }
+    try {
+      return Material.valueOf(upperName);
+    } catch (IllegalArgumentException ignored) {
+      return null;
+    }
+  }
+
   public static Material getMaterial(String mate) {
-		try {
-            return Material.valueOf(mate);
-      } catch (IllegalArgumentException ignore2) {
-          // try next
-      	return Material.AIR;
-      } 
- }
+    Material resolved = matchMaterial(mate);
+    return resolved != null ? resolved : Material.AIR;
+  }
 
   public static Material getMaterial(String... mates) {
-	for(int i =0; i<mates.length;i++) {
-		 String mate = mates[i].trim();
-		 try {
-           return Material.valueOf(mate);
-       } catch (IllegalArgumentException ignore2) {
-         // try next
-     	    continue;
-       } 
-	}
-	return Material.AIR;
- }
+    if (mates == null) {
+      return Material.AIR;
+    }
+    for (int i = 0; i < mates.length; i++) {
+      Material resolved = matchMaterial(mates[i]);
+      if (resolved != null) {
+        return resolved;
+      }
+    }
+    return Material.AIR;
+  }
 
 
- public static boolean isMaterial(Material material,String... mates) {
+  private static final String[] LEGACY_BUTTONS = {
+      "ACACIA_BUTTON", "BIRCH_BUTTON", "DARK_OAK_BUTTON", "JUNGLE_BUTTON", "OAK_BUTTON",
+      "SPRUCE_BUTTON", "STONE_BUTTON", "WOOD_BUTTON", "CRIMSON_BUTTON", "WARPED_BUTTON",
+      "MANGROVE_BUTTON", "BAMBOO_BUTTON", "CHERRY_BUTTON"
+  };
+  private static final String[] LEGACY_TRAPDOORS = {
+      "ACACIA_TRAPDOOR", "BIRCH_TRAPDOOR", "DARK_OAK_TRAPDOOR", "IRON_TRAPDOOR", "JUNGLE_TRAPDOOR",
+      "OAK_TRAPDOOR", "SPRUCE_TRAPDOOR", "TRAP_DOOR", "CRIMSON_TRAPDOOR", "WARPED_TRAPDOOR",
+      "MANGROVE_TRAPDOOR", "BAMBOO_TRAPDOOR", "CHERRY_TRAPDOOR"
+  };
+  private static final String[] LEGACY_DOORS = {
+      "ACACIA_DOOR", "BIRCH_DOOR", "DARK_OAK_DOOR", "IRON_DOOR", "JUNGLE_DOOR",
+      "OAK_DOOR", "SPRUCE_DOOR", "WOOD_DOOR", "WOODEN_DOOR", "CRIMSON_DOOR", "WARPED_DOOR",
+      "MANGROVE_DOOR", "BAMBOO_DOOR", "CHERRY_DOOR"
+  };
+  private static final String[] LEGACY_FENCE_GATES = {
+      "ACACIA_FENCE_GATE", "BIRCH_FENCE_GATE", "DARK_OAK_FENCE_GATE", "JUNGLE_FENCE_GATE",
+      "FENCE_GATE", "OAK_FENCE_GATE", "SPRUCE_FENCE_GATE", "CRIMSON_FENCE_GATE",
+      "WARPED_FENCE_GATE", "MANGROVE_FENCE_GATE", "BAMBOO_FENCE_GATE", "CHERRY_FENCE_GATE"
+  };
+  private static final String[] LEGACY_FARMLAND = {
+      "FARMLAND", "SOIL", "SOUL_SOIL", "LEGACY_SOIL"
+  };
+
+  public static boolean isButton(Material material) {
+    if (material == null) {
+      return false;
+    }
+    try {
+      if (Tag.BUTTONS.isTagged(material)) {
+        return true;
+      }
+    } catch (NoClassDefFoundError | NoSuchFieldError ignored) {
+      // Fallback to legacy material names below.
+    }
+    return isMaterial(material, LEGACY_BUTTONS);
+  }
+
+  public static boolean isTrapdoor(Material material) {
+    if (material == null) {
+      return false;
+    }
+    try {
+      if (Tag.TRAPDOORS.isTagged(material)) {
+        return true;
+      }
+    } catch (NoClassDefFoundError | NoSuchFieldError ignored) {
+      // Fallback to legacy material names below.
+    }
+    return isMaterial(material, LEGACY_TRAPDOORS);
+  }
+
+  public static boolean isDoor(Material material) {
+    if (material == null) {
+      return false;
+    }
+    try {
+      if (Tag.DOORS.isTagged(material)) {
+        return true;
+      }
+    } catch (NoClassDefFoundError | NoSuchFieldError ignored) {
+      // Fallback to legacy material names below.
+    }
+    return isMaterial(material, LEGACY_DOORS);
+  }
+
+  public static boolean isFenceGate(Material material) {
+    if (material == null) {
+      return false;
+    }
+    try {
+      if (Tag.FENCE_GATES.isTagged(material)) {
+        return true;
+      }
+    } catch (NoClassDefFoundError | NoSuchFieldError ignored) {
+      // Fallback to legacy material names below.
+    }
+    return isMaterial(material, LEGACY_FENCE_GATES);
+  }
+
+  public static boolean isFarmland(Material material) {
+    if (material == null) {
+      return false;
+    }
+    return isMaterial(material, LEGACY_FARMLAND);
+  }
+
+  @SuppressWarnings("deprecation")
+  public static void setDamage(ItemStack item, int damage) {
+    if (item == null || damage < 0) {
+      return;
+    }
+    if (CoreVersion.getVersion().esMayorIgual(CoreVersion.v1_13)) {
+      try {
+        ItemMeta meta = item.getItemMeta();
+        if (meta instanceof Damageable) {
+          ((Damageable) meta).setDamage(damage);
+          item.setItemMeta(meta);
+        }
+        return;
+      } catch (NoClassDefFoundError | NoSuchMethodError ignored) {
+        // Fallback to legacy durability below.
+      }
+    }
+    item.setDurability((short) damage);
+  }
+
+  public static boolean isMaterial(Material material,String... mates) {
 	for(int i =0; i<mates.length;i++) {
 		 String mate = mates[i].trim();
 		 if(material == getMaterial(mate)) {
@@ -1017,7 +1253,7 @@ public class CoreMaterial {
 	}
  	@SuppressWarnings("deprecation")
 	public static ItemStack createItem(String name,List<String> lore,String mate,int shrt) {
-		ItemStack i = new ItemStack(Material.getMaterial(mate),1,(short)shrt);
+		ItemStack i = new ItemStack(getMaterial(mate),1,(short)shrt);
 		ItemMeta im = i.getItemMeta();
 		name = CoreColor.colorCodes(name);
 		im.setDisplayName(name);

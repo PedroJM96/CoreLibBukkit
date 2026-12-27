@@ -24,3 +24,6 @@ bin
 
 # Ignora todos los archivos jarinjar
 **superstats-plugin.jarinjar
+
+# Ignora guia local de agentes
+AGENTS.md

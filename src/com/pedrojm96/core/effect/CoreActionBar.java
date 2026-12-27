@@ -1,9 +1,9 @@
 package com.pedrojm96.core.effect;
 
 import java.lang.reflect.Constructor;
-import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
@@ -21,47 +21,92 @@ import net.md_5.bungee.api.chat.TextComponent;
 
 /**
  * Contiene los metodos para enviar mensajes ActionBar a los jugadores en multiples versiones en el servidor de minecraft implementando la api de bukkt/spigot.
+ * Prioriza la API nativa de Spigot/Paper ({@link ChatMessageType#ACTION_BAR}) en 1.12+ (1.12–1.21+)
+ * y mantiene fallback NMS legacy unicamente para 1.8–1.11.
  * 
  * @author PedroJM96
- * @version 1.8 05-09-2022
+ * @version 2.0
  *
  */
 public class CoreActionBar {
 
-	public static Map<UUID, Integer> timers = new HashMap<UUID, Integer>();
+	public static Map<UUID, Integer> timers = new ConcurrentHashMap<UUID, Integer>();
 	
 	private static class SendRun extends BukkitRunnable{
 
 		private int duration = 0;
-		private Player player;
-		private String message;
+		private final UUID playerUuid;
+		private final String message;
 		
 		public SendRun(int duration,Player player,String message) {
 			this.duration = duration;
-			this.player = player;
+			this.playerUuid = player != null ? player.getUniqueId() : null;
 			this.message = message;
 		}
 		
 		@Override
 		public void run() {
-			// TODO Auto-generated method stub
-			if(this.duration>0) {
-				sendActionBar(player, CoreColor.colorCodes(message));
-				duration = duration-20;
-			}else {
+			if (this.playerUuid == null) {
 				this.cancel();
-				timers.remove(player.getUniqueId());
+				return;
+			}
+			Player online = Bukkit.getPlayer(this.playerUuid);
+			if (online == null || !online.isOnline()) {
+				this.cancel();
+				timers.remove(this.playerUuid);
+				return;
+			}
+			if (this.duration > 0) {
+				sendActionBar(online, CoreColor.colorCodes(message));
+				duration = duration - 20;
+			} else {
+				this.cancel();
+				timers.remove(this.playerUuid);
 			}
 		}
 	}
 	
 	private static void cancelTimer(Player player)
 	  {
-	    Integer timerID = (Integer)timers.remove(player.getUniqueId());
-	    if (timerID != null) {
-	      Bukkit.getScheduler().cancelTask(timerID.intValue());
-	    }
+		if (player == null) {
+			return;
+		}
+		cancel(player.getUniqueId());
 	  }
+
+	/**
+	 * Cancela y elimina el temporizador de ActionBar asociado al jugador indicado.
+	 * Seguro para invocar en {@code PlayerQuitEvent}.
+	 */
+	public static void cancel(UUID uuid) {
+		if (uuid == null) {
+			return;
+		}
+		Integer timerID = timers.remove(uuid);
+		if (timerID != null) {
+			Bukkit.getScheduler().cancelTask(timerID.intValue());
+		}
+	}
+
+	/**
+	 * Cancela y elimina el temporizador de ActionBar asociado al jugador indicado.
+	 */
+	public static void cancel(Player player) {
+		if (player != null) {
+			cancel(player.getUniqueId());
+		}
+	}
+
+	/**
+	 * Cancela todos los temporizadores activos de ActionBar y limpia el mapa interno.
+	 * Seguro para invocar en {@code onDisable()}.
+	 */
+	public static void cancelAll() {
+		for (UUID uuid : new java.util.ArrayList<UUID>(timers.keySet())) {
+			cancel(uuid);
+		}
+		timers.clear();
+	}
 	
 	public static void sendActionBar(Player player, String message, int duration,Plugin plugin) {
 		if(timers.containsKey(player.getUniqueId())) {
@@ -71,162 +116,25 @@ public class CoreActionBar {
 	}
 	
 	public static void sendActionBar(Player player, String message) {
-		if (!player.isOnline()) {
+		if (player == null || !player.isOnline()) {
 			return; // Player may have logged out
 		}
-		if(CoreVersion.getVersion().esMenorIgual(CoreVersion.v1_11_x)) {
-			sendPre_1_12(player,CoreColor.colorCodes(message));
-		}else if(CoreVersion.getVersion().esMenorIgual(CoreVersion.v1_15_x) ){
-			sendPos_1_12_Pre_1_16(player,CoreColor.colorCodes(message));
-		}else if(CoreVersion.getVersion().esMenorIgual(CoreVersion.v1_16_x) ){
-			sendPos_1_16_Pre_1_17(player,CoreColor.colorCodes(message));
-		}else if(CoreVersion.getVersion().esMenorIgual(CoreVersion.v1_17_x) ){
-			sendPos_1_17_Pre_1_18(player,CoreColor.colorCodes(message));
-		}else if(CoreVersion.getVersion().esMenorIgual(CoreVersion.v1_18_x) ){
-			sendPos_1_18_Pre_1_19(player,CoreColor.colorCodes(message));
-		}else if(CoreVersion.getVersion().esMenorIgual(CoreVersion.v1_19) ){
-			sendPos_1_19_Pre_1_19_2(player,CoreColor.colorCodes(message));
-		}else if(CoreVersion.getVersion().esMenorIgual(CoreVersion.v1_19_4) ){
-			sendPos_1_19_2(player,CoreColor.colorCodes(message));
-		}else if(CoreVersion.getVersion().esMenorIgual(CoreVersion.v1_20_2) ){
-			sendPos_1_20(player,CoreColor.colorCodes(message));
+		String colored = CoreColor.colorCodes(message);
+		if(CoreVersion.getVersion().esMayorIgual(CoreVersion.v1_12)) {
+			sendNative(player, colored);
 		}else {
-			sendPos_1_20_2(player,CoreColor.colorCodes(message));
+			sendPre_1_12(player, colored);
 		}
-		
 	}
-	private static void sendPos_1_20_2(Player player, String message)
-	{
-		 BaseComponent[] component = TextComponent.fromLegacyText(CoreColor.colorCodes(message));
 
-		 player.spigot().sendMessage(ChatMessageType.ACTION_BAR, component);
-	}
-	
-	
-	private static void sendPos_1_20(Player player, String message)
+	private static void sendNative(Player player, String message)
 	{
-	    try
-	    {
-	    	Class<?> chatClass = CoreReflection.getClass("net.minecraft.network.chat.IChatBaseComponent");
-	    	Object ationmesage = chatClass.getDeclaredClasses()[0].getMethod("a", String.class).invoke(null, "{\"text\":\"" + message + "\"}" );
-	    	Constructor<?> constructor = CoreReflection.getClass("net.minecraft.network.protocol.game.ClientboundSetActionBarTextPacket").getConstructor(chatClass);
-	    	Object packet = constructor.newInstance(ationmesage);
-	    	CoreReflection.sendPacketPos_1_20(player, packet);
-	    }
-	    catch (Exception var11)
-	    {
-	      System.out.println("Please report the bug at: https://github.com/PedroJM96/CoreLibBukkit");
-	      var11.printStackTrace();
-	    }
-	}
-	
-	private static void sendPos_1_18_Pre_1_19(Player player, String message)
-	{
-	    try
-	    {
-	    	Class<?> chatClass = CoreReflection.getClass("net.minecraft.network.chat.IChatBaseComponent");
-	    	Object ationmesage = CoreReflection.getClass("net.minecraft.network.chat.ChatComponentText").getConstructor(new Class[] { String.class }).newInstance(new Object[] { message });
-	    	Class<?> chatMessageTypeClass = CoreReflection.getClass("net.minecraft.network.chat.ChatMessageType");
-	    	Constructor<?> constructor = CoreReflection.getClass("net.minecraft.network.protocol.game.PacketPlayOutChat").getConstructor(chatClass,chatMessageTypeClass,Class.forName("java.util.UUID"));
-	    	// c es igual a GAME_INFO
-	    	Object packet = constructor.newInstance(ationmesage,chatMessageTypeClass.getField("c").get(null),player.getUniqueId()  );
-	    	CoreReflection.sendPacketPos_1_18_Pre_1_19(player, packet);
-	    }
-	    catch (Exception var11)
-	    {
-	      System.out.println("Please report the bug at: https://github.com/PedroJM96/CoreLibBukkit");
-	      var11.printStackTrace();
-	    }
-	}
-	
-	private static void sendPos_1_19_Pre_1_19_2(Player player, String message)
-	{
-	    try
-	    {
-	    	Class<?> chatClass = CoreReflection.getClass("net.minecraft.network.chat.IChatBaseComponent");
-	    	Object ationmesage = chatClass.getDeclaredClasses()[0].getMethod("a", String.class).invoke(null, "{\"text\":\"" + message + "\"}" );
-	    	Constructor<?> constructor = CoreReflection.getClass("net.minecraft.network.protocol.game.ClientboundSystemChatPacket").getConstructor(chatClass,int.class);
-	    	Object packet = constructor.newInstance(ationmesage,2);
-	    	CoreReflection.sendPacketPos_1_19(player, packet);
-	    }
-	    catch (Exception var11)
-	    {
-	      System.out.println("Please report the bug at: https://github.com/PedroJM96/CoreLibBukkit");
-	      var11.printStackTrace();
-	    }
-	}
-	
-	private static void sendPos_1_19_2(Player player, String message)
-	{
-	    try
-	    {
-	    	Class<?> chatClass = CoreReflection.getClass("net.minecraft.network.chat.IChatBaseComponent");
-	    	Object ationmesage = chatClass.getDeclaredClasses()[0].getMethod("a", String.class).invoke(null, "{\"text\":\"" + message + "\"}" );
-	    	Constructor<?> constructor = CoreReflection.getClass("net.minecraft.network.protocol.game.ClientboundSetActionBarTextPacket").getConstructor(chatClass);
-	    	Object packet = constructor.newInstance(ationmesage);
-	    	CoreReflection.sendPacketPos_1_19(player, packet);
-	    }
-	    catch (Exception var11)
-	    {
-	      System.out.println("Please report the bug at: https://github.com/PedroJM96/CoreLibBukkit");
-	      var11.printStackTrace();
-	    }
-	}
-	
-	private static void sendPos_1_17_Pre_1_18(Player player, String message)
-	{
-	    try
-	    
-	    {
-	    	Class<?> chatClass = CoreReflection.getClass("net.minecraft.network.chat.IChatBaseComponent");
-	    	Object ationmesage = CoreReflection.getClass("net.minecraft.network.chat.ChatComponentText").getConstructor(new Class[] { String.class }).newInstance(new Object[] { message });
-	    	Class<?> chatMessageTypeClass = CoreReflection.getClass("net.minecraft.network.chat.ChatMessageType");
-	    	Constructor<?> constructor = CoreReflection.getClass("net.minecraft.network.protocol.game.PacketPlayOutChat").getConstructor(chatClass,chatMessageTypeClass,Class.forName("java.util.UUID"));
-	    	// c es igual a GAME_INFO
-	    	Object packet = constructor.newInstance(ationmesage,chatMessageTypeClass.getField("c").get(null),player.getUniqueId()  );
-	    	CoreReflection.sendPacketPos_1_17_Pre_1_18(player, packet);
-	    }
-	    catch (Exception var11)
-	    {
-	      System.out.println("Please report the bug at: https://github.com/PedroJM96/CoreLibBukkit");
-	      var11.printStackTrace();
-	    }
-	}
-	
-	private static void sendPos_1_16_Pre_1_17(Player player, String message)
-	{
-	    try
-	    {
-	    	Class<?> chat = CoreReflection.getNMSClass("IChatBaseComponent");
-	    	Object ationmesage = CoreReflection.getNMSClass("ChatComponentText").getConstructor(new Class[] { String.class }).newInstance(new Object[] { message });
-	    	Class<?> chatMessageTypeClass = CoreReflection.getNMSClass("ChatMessageType");
-	    	Constructor<?> constructor = CoreReflection.getNMSClass("PacketPlayOutChat").getConstructor(chat,chatMessageTypeClass,Class.forName("java.util.UUID"));
-	    	Object packet = constructor.newInstance(ationmesage,CoreReflection.getNMSClass("ChatMessageType").getField("GAME_INFO").get(null),player.getUniqueId()  );
-	    	CoreReflection.sendPacket(player, packet);
-	    }
-	    catch (Exception var11)
-	    {
-	      System.out.println("Please report the bug at: https://github.com/PedroJM96/CoreLibBukkit");
-	      var11.printStackTrace();
-	    }
-	}
-	
-	private static void sendPos_1_12_Pre_1_16(Player player, String message)
-	{
-	    try
-	    {
-	    	Class<?> chat = CoreReflection.getNMSClass("IChatBaseComponent");
-	    	Object ationmesage = chat.getDeclaredClasses()[0].getMethod("a", String.class).invoke(null, "{\"text\":\"" + message + "\"}" );
-	    	Class<?> chatMessageTypeClass = CoreReflection.getNMSClass("ChatMessageType");
-	    	Constructor<?> constructor = CoreReflection.getNMSClass("PacketPlayOutChat").getConstructor(chat,chatMessageTypeClass);
-	    	Object packet = constructor.newInstance(ationmesage,CoreReflection.getNMSClass("ChatMessageType").getField("GAME_INFO").get(null));
-	    	CoreReflection.sendPacket(player, packet);
-	    }
-	    catch (Exception var11)
-	    {
-	      System.out.println("Please report the bug at: https://github.com/PedroJM96/CoreLibBukkit");
-	      var11.printStackTrace();
-	    }
+		try {
+			BaseComponent[] component = TextComponent.fromLegacyText(message);
+			player.spigot().sendMessage(ChatMessageType.ACTION_BAR, component);
+		} catch (NoSuchMethodError | NoClassDefFoundError fallback) {
+			sendPre_1_12(player, message);
+		}
 	}
 	
 	private static void sendPre_1_12(Player player, String message)

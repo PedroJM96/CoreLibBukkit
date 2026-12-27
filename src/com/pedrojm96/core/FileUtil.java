@@ -26,84 +26,69 @@ import org.bukkit.Bukkit;
  */
 public class FileUtil {
 	 
-	 	@SuppressWarnings({ "rawtypes", "resource" })
-		public static void extractFolder(String zipFile,String extractFolder) 
+	 	public static void extractFolder(String zipFile,String extractFolder) 
 		{
-		    try
-		    {
-		        int BUFFER = 2048;
-		        File file = new File(zipFile);
+		    int BUFFER = 2048;
+		    File file = new File(zipFile);
+		    File destDir = new File(extractFolder);
+		    if (!destDir.exists()) {
+		        destDir.mkdirs();
+		    }
+		    try (ZipFile zip = new ZipFile(file)) {
+		        String canonicalDestDir = destDir.getCanonicalPath();
+		        Enumeration<? extends ZipEntry> zipFileEntries = zip.entries();
 
-		        
-				ZipFile zip = new ZipFile(file);
-		        String newPath = extractFolder;
-
-		        new File(newPath).mkdir();
-		        Enumeration zipFileEntries = zip.entries();
-
-		        // Process each entry
-		        while (zipFileEntries.hasMoreElements())
-		        {
-		            // grab a zip file entry
-		            ZipEntry entry = (ZipEntry) zipFileEntries.nextElement();
+		        while (zipFileEntries.hasMoreElements()) {
+		            ZipEntry entry = zipFileEntries.nextElement();
 		            String currentEntry = entry.getName();
 
-		            File destFile = new File(newPath, currentEntry);
-		            //destFile = new File(newPath, destFile.getName());
-		            File destinationParent = destFile.getParentFile();
-
-		            // create the parent directory structure if needed
-		            destinationParent.mkdirs();
-
-		            if (!entry.isDirectory())
-		            {
-		                BufferedInputStream is = new BufferedInputStream(zip
-		                .getInputStream(entry));
-		                int currentByte;
-		                // establish buffer for writing file
-		                byte data[] = new byte[BUFFER];
-
-		                // write the current file to disk
-		                FileOutputStream fos = new FileOutputStream(destFile);
-		                BufferedOutputStream dest = new BufferedOutputStream(fos,
-		                BUFFER);
-
-		                // read and write until last byte is encountered
-		                while ((currentByte = is.read(data, 0, BUFFER)) != -1) {
-		                    dest.write(data, 0, currentByte);
-		                }
-		                dest.flush();
-		                dest.close();
-		                is.close();
+		            File destFile = new File(destDir, currentEntry);
+		            String canonicalDestFile = destFile.getCanonicalPath();
+		            // Validacion contra Zip Slip (path traversal)
+		            if (!canonicalDestFile.equals(canonicalDestDir) && !canonicalDestFile.startsWith(canonicalDestDir + File.separator)) {
+		                throw new IOException("Blocked Zip Slip entry outside target directory: " + currentEntry);
 		            }
 
+		            File destinationParent = destFile.getParentFile();
+		            if (destinationParent != null && !destinationParent.exists()) {
+		                destinationParent.mkdirs();
+		            }
 
+		            if (!entry.isDirectory()) {
+		                byte[] data = new byte[BUFFER];
+		                try (BufferedInputStream is = new BufferedInputStream(zip.getInputStream(entry));
+		                     FileOutputStream fos = new FileOutputStream(destFile);
+		                     BufferedOutputStream dest = new BufferedOutputStream(fos, BUFFER)) {
+		                    int currentByte;
+		                    while ((currentByte = is.read(data, 0, BUFFER)) != -1) {
+		                        dest.write(data, 0, currentByte);
+		                    }
+		                    dest.flush();
+		                }
+		            }
 		        }
+		    } catch (Exception e) {
+		        Bukkit.getLogger().severe("ERROR: " + e.getMessage());
 		    }
-		    catch (Exception e) 
-		    {	Bukkit.getLogger().severe("ERROR: "+e.getMessage());
-		        
-		    }
-
 		}
 	 
 	 public static void copy(InputStream in, File file) {
-		    try {
-		        OutputStream out = new FileOutputStream(file);
+		    try (InputStream input = in;
+		         OutputStream out = new FileOutputStream(file)) {
 		        byte[] buf = new byte[1024];
 		        int len;
-		        while((len=in.read(buf))>0){
-		            out.write(buf,0,len);
+		        while ((len = input.read(buf)) > 0) {
+		            out.write(buf, 0, len);
 		        }
-		        out.close();
-		        in.close();
 		    } catch (Exception e) {
 		        e.printStackTrace();
 		    }
 		}
 	 
 	 public static void zipFolder(final File folder, final File zipFile) throws IOException {
-	        zipFolder(folder, new FileOutputStream(zipFile));
+	        try (FileOutputStream fos = new FileOutputStream(zipFile)) {
+	            zipFolder(folder, fos);
+	        }
 	    }
 
 	    public static void zipFolder(final File folder, final OutputStream outputStream) throws IOException {
@@ -114,7 +99,11 @@ public class FileUtil {
 
 	   private static void processFolder(final File folder, final ZipOutputStream zipOutputStream, final int prefixLength)
 	            throws IOException {
-	        for (final File file : folder.listFiles()) {
+	        File[] files = folder.listFiles();
+	        if (files == null) {
+	            return;
+	        }
+	        for (final File file : files) {
 	            if (file.isFile()) {
 	                final ZipEntry zipEntry = new ZipEntry(file.getPath().substring(prefixLength));
 	                zipOutputStream.putNextEntry(zipEntry);

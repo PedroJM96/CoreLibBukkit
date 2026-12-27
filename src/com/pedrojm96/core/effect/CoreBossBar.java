@@ -1,6 +1,5 @@
 package com.pedrojm96.core.effect;
 
-import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -14,16 +13,18 @@ import com.pedrojm96.core.CoreVersion;
 
 /**
  * Contiene los metodos para enviar mensajes BossBar a los jugadores en multiples versiones en el servidor de minecraft implementando la api de bukkt/spigot.
+ * Prioriza la API nativa {@link org.bukkit.boss.BossBar} desde 1.9+ (1.9–1.21+) con fallback a NMS solo en 1.8.x
+ * (o si no esta disponible la API nativa).
  * 
  * @author PedroJM96
- * @version 1.3 05-09-2022
+ * @version 2.0
  *
  */
 public class CoreBossBar {
 	
 	public static float bossBarProgre =  0.5f;
 	private static Map<UUID, FakeBossBar> fakeBossbar = new ConcurrentHashMap<>();
-	private static HashMap<UUID, Integer> timers = new HashMap<UUID, Integer>();
+	private static Map<UUID, Integer> timers = new ConcurrentHashMap<>();
 	public static enum Color
 	{
 	    PINK,  BLUE,  RED,  GREEN,  YELLOW,  PURPLE,  WHITE;
@@ -63,67 +64,112 @@ public class CoreBossBar {
 	 }
 
 	private static void sendPos1_9(final Player player,final String mensaje, final Color color, final Style style,int seconds, final float pro,int interval,Plugin plugin) {
+		final UUID uuid = player.getUniqueId();
 		FakeBossBar bar = getBossBar(plugin,player,cleanMessage(mensaje),color,style,pro);
 		bar.send();
-		final float progressMinus = (bar.getProgress() / (seconds*(20/interval)));
-		cancelTimer(player);
-		timers.put(player.getUniqueId(), Integer.valueOf(Bukkit.getScheduler().runTaskTimer(plugin, new Runnable()
+		int safeSeconds = seconds <= 0 ? 1 : seconds;
+		final float progressMinus = (bar.getProgress() / (safeSeconds*(20/interval)));
+		cancelTimer(uuid);
+		timers.put(uuid, Integer.valueOf(Bukkit.getScheduler().runTaskTimer(plugin, new Runnable()
 	    {
 	      public void run()
 	      {
-	    	  FakeBossBar bar = fakeBossbar.get(player.getUniqueId());
-	    	float newProgress = bar.getProgress() - progressMinus;
+	    	FakeBossBar currentBar = fakeBossbar.get(uuid);
+	    	Player online = Bukkit.getPlayer(uuid);
+	    	if (currentBar == null || online == null || !online.isOnline()) {
+	    		cancel(uuid);
+	    		return;
+	    	}
+	    	float newProgress = currentBar.getProgress() - progressMinus;
 	    	if (newProgress <= 0.0F) {
-	    		canselBoss(player);
-		        cancelTimer(player);
+	    		cancel(uuid);
 	    	}else {
-	    		bar.setProgress(newProgress);
+	    		currentBar.setProgress(newProgress);
 	    	}
 	      }
 	    }, interval, interval).getTaskId()));	
 	}
 
 	private static void sendPre1_9(final Player player, final String mensaje, int seconds, final float pro,int interval,Plugin plugin) {
+		final UUID uuid = player.getUniqueId();
 		FakeBossBar bar = getBossBar(plugin,player,cleanMessage(mensaje),null,null,pro);
 		bar.send();
-		final float progressMinus = (bar.getProgress() / (seconds*(20/interval)));
-		cancelTimer(player);
-		timers.put(player.getUniqueId(), Integer.valueOf(Bukkit.getScheduler().runTaskTimer(plugin, new Runnable()
+		int safeSeconds = seconds <= 0 ? 1 : seconds;
+		final float progressMinus = (bar.getProgress() / (safeSeconds*(20/interval)));
+		cancelTimer(uuid);
+		timers.put(uuid, Integer.valueOf(Bukkit.getScheduler().runTaskTimer(plugin, new Runnable()
 	    {
 	      public void run()
 	      {
-	    	  FakeBossBar bar = fakeBossbar.get(player.getUniqueId());
-	    	float newProgress = bar.getProgress() - progressMinus;
+	    	FakeBossBar currentBar = fakeBossbar.get(uuid);
+	    	Player online = Bukkit.getPlayer(uuid);
+	    	if (currentBar == null || online == null || !online.isOnline()) {
+	    		cancel(uuid);
+	    		return;
+	    	}
+	    	float newProgress = currentBar.getProgress() - progressMinus;
 	        if (newProgress <= 1.0F)
 	        {
-	        	canselBoss(player);
-	        	cancelTimer(player);
+	        	cancel(uuid);
 	        }
 	        else
 	        {
-	          bar.setProgress(newProgress);
+	          currentBar.setProgress(newProgress);
 	        }
 	      }
 	    }, interval, interval).getTaskId()));
 	}
 	
 	private static void canselBoss(Player player) {
-		if(fakeBossbar.containsKey(player.getUniqueId())) {
-			FakeBossBar bar = fakeBossbar.get(player.getUniqueId());
-			bar.destroy();
-			fakeBossbar.remove(player.getUniqueId());
+		if (player != null) {
+			canselBoss(player.getUniqueId());
 		}
+	}
+
+	private static void canselBoss(UUID uuid) {
+		if (uuid == null) {
+			return;
+		}
+		FakeBossBar bar = fakeBossbar.remove(uuid);
+		if (bar != null) {
+			bar.destroy();
+		}
+	}
+
+	/**
+	 * Cancela y elimina la BossBar y su temporizador para el {@link UUID} indicado.
+	 * Seguro para invocar en {@code PlayerQuitEvent}.
+	 */
+	public static void cancel(UUID uuid) {
+		if (uuid == null) {
+			return;
+		}
+		canselBoss(uuid);
+		cancelTimer(uuid);
+	}
+
+	/**
+	 * Cancela y elimina la BossBar y su temporizador para el jugador indicado.
+	 */
+	public static void cancel(Player player) {
+		if (player != null) {
+			cancel(player.getUniqueId());
+		}
+	}
+
+	/**
+	 * Alias limpio de {@link #canselAll()}. Cancela todas las BossBars y tareas activas.
+	 */
+	public static void cancelAll() {
+		canselAll();
 	}
 	
 	public static void canselAll() {
-		for(UUID uuid : fakeBossbar.keySet()) {
-			FakeBossBar bar = fakeBossbar.get(uuid);
-			bar.destroy();
-			fakeBossbar.remove(uuid);
-			Integer timerID = (Integer)timers.remove(uuid);
-		    if (timerID != null) {
-		      Bukkit.getScheduler().cancelTask(timerID.intValue());
-		    }
+		for(UUID uuid : new java.util.ArrayList<UUID>(fakeBossbar.keySet())) {
+			cancel(uuid);
+		}
+		for(UUID uuid : new java.util.ArrayList<UUID>(timers.keySet())) {
+			cancelTimer(uuid);
 		}
 	}
 
@@ -132,10 +178,12 @@ public class CoreBossBar {
 		FakeBossBar bar = null;
 			if(CoreVersion.getVersion().esMenorIgual(CoreVersion.v1_8_8)) {
 				bar = new FakeBossBarPre1_9(player,name,pro);
-			}else if(CoreVersion.getVersion().esMenorIgual(CoreVersion.v1_16_x)){
-				bar = new FakeBossBarPos_1_9(player,name,color,style,pro);
 			}else {
-				bar = new FakeBossBarPos_1_17(plugin, player,name,color,style,pro);
+				try {
+					bar = new FakeBossBarPos_1_17(plugin, player,name,color,style,pro);
+				} catch (NoSuchMethodError | NoClassDefFoundError fallback) {
+					bar = new FakeBossBarPos_1_9(player,name,color,style,pro);
+				}
 			}
 			fakeBossbar.put(player.getUniqueId(), bar);
 			return bar;
@@ -151,10 +199,20 @@ public class CoreBossBar {
 	
 	 private static void cancelTimer(Player player)
 	 {
-	    Integer timerID = (Integer)timers.remove(player.getUniqueId());
-	    if (timerID != null) {
-	      Bukkit.getScheduler().cancelTask(timerID.intValue());
-	    }
+		if (player != null) {
+			cancelTimer(player.getUniqueId());
+		}
+	 }
+
+	 private static void cancelTimer(UUID uuid)
+	 {
+		if (uuid == null) {
+			return;
+		}
+		Integer timerID = timers.remove(uuid);
+		if (timerID != null) {
+			Bukkit.getScheduler().cancelTask(timerID.intValue());
+		}
 	 }
 	 
 	 private static void removeSendBar(Player player)

@@ -80,21 +80,19 @@ public class CoreWrittenBooks {
 	
 	private static void send_1_14_4(Player player, List<String> pages, String title, String name, boolean give)
 	{
-		int slot = player.getInventory().getHeldItemSlot();
-	    ItemStack old = player.getInventory().getItem(slot);
-	    player.getInventory().setItem(slot, getBook(player, pages, title, name));
-	    player.openBook(getBook(player, pages, title, name));
-	    if(give) {
-	    	if(old!=null) {
-	    		 player.getInventory().addItem(old);
-	    	}
-	    }else {
-	    	if(old==null) {
-	    		player.getInventory().setItem(slot, new ItemStack(Material.AIR));
-	    	}else {
-	    		player.getInventory().setItem(slot, old);
-	    	}
-	    }
+		ItemStack book = getBook(player, pages, title, name);
+		if (book == null) {
+			return;
+		}
+		try {
+			player.openBook(book);
+		} catch (NoSuchMethodError fallback) {
+			send_1_14(player, pages, title, name, give);
+			return;
+		}
+		if (give) {
+			player.getInventory().addItem(book);
+		}
 	}
 	
 	private static void send_1_13(Player player, List<String> pages, String title, String name, boolean give)

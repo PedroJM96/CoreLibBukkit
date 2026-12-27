@@ -306,9 +306,9 @@ public class CoreSQLite implements CoreSQL{
 		}
 		List<HashMap<String, String>> lista = new ArrayList<HashMap<String, String>>();
 		String query;
-		if(criterio != null && criterio.isEmpty() && criterio == " ") {
+		if (criterio != null && !criterio.trim().isEmpty()) {
 			query = "SELECT "+getData+" FROM "+this.tabla+" WHERE "+paranWhere.get()+" "+criterio+";";
-		}else {
+		} else {
 			query = "SELECT "+getData+" FROM "+this.tabla+" WHERE "+paranWhere.get()+";";
 		}
 		Connection connection = null;

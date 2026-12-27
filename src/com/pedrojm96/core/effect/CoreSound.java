@@ -3,12 +3,18 @@ package com.pedrojm96.core.effect;
 import org.bukkit.Sound;
 import org.bukkit.entity.Player;
 /**
- * Contiene los metodos estaticos para enviar efetos de sonido en el servidor.
+ * Contiene los metodos estaticos para enviar efectos de sonido en el servidor.
+ * <p>
+ * <b>Obsoleto:</b> delega toda la resolucion de sonidos y alias legacy en {@link CoreSoundCompat}.
+ * Se conserva esta clase y todas sus firmas para mantener compatibilidad binaria con plugins existentes.
+ * Use {@link CoreSoundCompat#resolve(String)}, {@link CoreSoundCompat#exists(String)} y
+ * {@link CoreSoundCompat#random()} en codigo nuevo.
  * 
  * @author PedroJM96
- * @version 1.2 05-09-2022 https://gist.github.com/NiklasEi/7bd0ffd136f8459df0940e4501d47a8a
- *
+ * @version 2.1 https://gist.github.com/NiklasEi/7bd0ffd136f8459df0940e4501d47a8a
+ * @deprecated Use {@link CoreSoundCompat} en su lugar.
  */
+@Deprecated
 public enum CoreSound {
 	AMBIENCE_CAVE("AMBIENCE_CAVE", "AMBIENT_CAVE"),
     AMBIENCE_RAIN("AMBIENCE_RAIN", "WEATHER_RAIN"),
@@ -213,31 +219,33 @@ public enum CoreSound {
 		this.versionDependentNames = versionDependentNames;
 	}
 	
+	/**
+	 * @deprecated Use {@link CoreSoundCompat#resolve(String)} en su lugar.
+	 */
+	@Deprecated
 	public Sound load(){
-		boolean IncompatibleClassChangeError = false;
 		if (cached != null) return cached;
-        for (String name : versionDependentNames) {
-            try {
-                return cached = Sound.valueOf(name);
-            }catch (IllegalArgumentException ignore2) {
-                // try next
-            }catch (IncompatibleClassChangeError ignore3) {
-                // try next
-            	IncompatibleClassChangeError = true;
-            }
-        }
-        if(IncompatibleClassChangeError) {
-        	throw new IncompatibleClassChangeError("Found system no compatible for 1.21.8 ");
-        }
+		Sound resolved = CoreSoundCompat.resolve(this.versionDependentNames);
+		if (resolved == null) {
+			resolved = CoreSoundCompat.resolve(this.name());
+		}
+		if (resolved != null) {
+			return cached = resolved;
+		}
         throw new IllegalArgumentException("Found no valid sound name for " + this.name());
 	}
 	
+	/**
+	 * @deprecated Use {@link CoreSoundCompat#resolve(String)} junto con {@link Player#playSound} en su lugar.
+	 */
+	@Deprecated
 	public void play(Player player){
-		try {
-			player.playSound(player.getLocation(), load(), 1.0F, 1.0F);
-		}catch (IncompatibleClassChangeError ignore3) {
-            // try next
-        }
-			
+		if (player == null) {
+			return;
+		}
+		Sound sound = load();
+		if (sound != null) {
+			player.playSound(player.getLocation(), sound, 1.0F, 1.0F);
+		}
 	}
 }
