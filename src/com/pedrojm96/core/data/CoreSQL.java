@@ -36,6 +36,30 @@ public abstract interface CoreSQL {
 	public static CoreWHERE WHERE(String ...args) {
 		return new CoreWHERE(args);
 	}
+
+	public static CoreWHERE where(String column, Object value) {
+		return CoreWHERE.of(column, value);
+	}
+
+	public static CoreWHERE where(String column, String operator, Object value) {
+		return CoreWHERE.of(column, operator, value);
+	}
+
+	default int executeUpdate(String sql, Object... params) throws SQLException {
+		throw new UnsupportedOperationException("Not implemented by " + getClass().getName());
+	}
+
+	default <T> T query(String sql, CoreResultSetMapper<T> mapper, Object... params) throws SQLException {
+		throw new UnsupportedOperationException("Not implemented by " + getClass().getName());
+	}
+
+	default List<HashMap<String, String>> queryRows(String sql, Object... params) throws SQLException {
+		throw new UnsupportedOperationException("Not implemented by " + getClass().getName());
+	}
+
+	default boolean checkDataOrThrow(CoreWHERE paranWhere, String paranString) throws SQLException {
+		throw new UnsupportedOperationException("Not implemented by " + getClass().getName());
+	}
 	
 	public abstract void close();
 

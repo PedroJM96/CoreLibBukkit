@@ -1,6 +1,7 @@
 package com.pedrojm96.core.data;
 
 import java.sql.Connection;
+import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.ResultSetMetaData;
 import java.sql.SQLException;
@@ -9,488 +10,470 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.locks.ReentrantLock;
 
 import com.pedrojm96.core.CoreLog;
 
-
 /**
- * Facilita la creacion de base de datos sqlite.
- * 
+ * Facilita la creacion de base de datos sqlite con acceso sincronizado
+ * y consultas parametrizadas ({@link PreparedStatement}).
+ *
  * @author PedroJM96
- * @version 1.4 02-01-2020
+ * @version 1.5
  *
  */
-public class CoreSQLite implements CoreSQL{
+public class CoreSQLite implements CoreSQL {
 
 	private CoreLog log;
 	private String tabla;
 	private CoreSQLiteConnection coreconnection;
-	public Map<String, String> columns = new HashMap<String, String>();
-	
+	public Map<String, String> columns = new ConcurrentHashMap<String, String>();
+
 	public CoreSQLite(CoreSQLiteConnection connection, String tabla) {
 		this.log = connection.getPlugin().getLog();
 		this.tabla = tabla;
-		coreconnection = connection;
+		this.coreconnection = connection;
 	}
-	
+
 	@Override
 	public Connection getConnection() throws SQLException {
-		// TODO Auto-generated method stub
 		return coreconnection.getConnection();
 	}
-	
-	protected void cleanup(Statement statement,ResultSet result){
-		if (statement != null) {
-			try
-			{
-		        statement.close();
-			}
-			catch (SQLException e)
-			{
-				this.log.error("SQLException on cleanup [statement].");
+
+	private Connection requireConnection() throws SQLException {
+		Connection connection = coreconnection.getConnection();
+		if (connection == null) {
+			throw new SQLException("SQLite connection is unavailable");
+		}
+		return connection;
+	}
+
+	protected void cleanup(Statement statement, ResultSet result) {
+		if (result != null) {
+			try {
+				result.close();
+			} catch (SQLException e) {
+				this.log.error("SQLException on cleanup [result].", e);
 			}
 		}
-		
-		if (result != null) {
-			try
-			{
-		        result.close();
-			}
-			catch (SQLException e)
-			{
-		    	  this.log.error("SQLException on cleanup [result].");  
+
+		if (statement != null) {
+			try {
+				statement.close();
+			} catch (SQLException e) {
+				this.log.error("SQLException on cleanup [statement].", e);
 			}
 		}
 	}
-	
+
 	@Override
 	public boolean checkStorage() {
-		Connection connection = null;
-		Statement statement = null;
-		ResultSet result = null;
-		boolean existe;
+		ReentrantLock lock = coreconnection.getLock();
+		lock.lock();
 		try {
-			String tableExists = "SELECT name FROM sqlite_master WHERE type='table' AND name='"+this.tabla+"';";        
-			connection = coreconnection.getConnection();
-			statement = connection.createStatement();
-			result = statement.executeQuery(tableExists);
-			String exS = result.getString(1);       
-			this.log.info("Table " + exS + " exists."); 
-			this.log.info("Loaded database");
-			existe = true;
-			cleanup(statement,result);
-			String get = "SELECT * FROM "+this.tabla+";";        
-			connection = coreconnection.getConnection();
-			statement = connection.createStatement();
-			result = statement.executeQuery(get);
-			String listcolumns = "";
-			ResultSetMetaData metaData = result.getMetaData();
-			int rowCount = metaData.getColumnCount();
-			for (int i = 1; i <= rowCount; i++) {
-				this.columns.put(metaData.getColumnName(i).toLowerCase(), metaData.getColumnTypeName(i));
-				listcolumns = listcolumns +"["+metaData.getColumnName(i).toLowerCase()+","+metaData.getColumnTypeName(i)+"] ";
+			Connection connection = requireConnection();
+			String tableExists = "SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?";
+			try (PreparedStatement statement = connection.prepareStatement(tableExists)) {
+				statement.setString(1, this.tabla);
+				try (ResultSet result = statement.executeQuery()) {
+					if (!result.next()) {
+						this.log.alert("The table " + this.tabla + " does not exist");
+						return false;
+					}
+					String exS = result.getString(1);
+					this.log.info("Table " + exS + " exists.");
+					this.log.info("Loaded database");
+				}
 			}
-			this.log.info(listcolumns);
-		}catch (SQLException e){
-			existe = false;
-			this.log.alert("The table "+this.tabla+" does not exist");  
-		}finally{
-			cleanup(statement,result);
+
+			String get = "SELECT * FROM " + this.tabla + " LIMIT 1";
+			try (PreparedStatement statement = connection.prepareStatement(get);
+					ResultSet result = statement.executeQuery()) {
+				StringBuilder listcolumns = new StringBuilder();
+				ResultSetMetaData metaData = result.getMetaData();
+				int rowCount = metaData.getColumnCount();
+				this.columns.clear();
+				for (int i = 1; i <= rowCount; i++) {
+					String colName = metaData.getColumnName(i).toLowerCase();
+					String colType = metaData.getColumnTypeName(i);
+					this.columns.put(colName, colType);
+					listcolumns.append('[').append(colName).append(',').append(colType).append("] ");
+				}
+				this.log.info(listcolumns.toString());
+			}
+			return true;
+		} catch (SQLException e) {
+			this.log.alert("The table " + this.tabla + " does not exist");
+			return false;
+		} finally {
+			lock.unlock();
 		}
-		return existe;	
 	}
-	
+
 	@Override
 	public boolean columnExists(String columnname) {
-		
+		if (columnname == null) {
+			return false;
+		}
 		return this.columns.containsKey(columnname.toLowerCase());
 	}
-	
+
 	@Override
 	public String getColumnType(String columnname) {
-		
+		if (columnname == null) {
+			return null;
+		}
 		return this.columns.get(columnname.toLowerCase());
 	}
-	
+
 	@Override
-	public void addColumn(String columnname,String columntype) {
-		Connection connection = null;
-		Statement statement = null;
-		ResultSet result = null;
+	public void addColumn(String columnname, String columntype) {
+		ReentrantLock lock = coreconnection.getLock();
+		lock.lock();
 		try {
-			connection = coreconnection.getConnection();
-			String query = "ALTER TABLE "+this.tabla+" ADD "+columnname+" "+columntype;
-			statement = connection.createStatement();
-			statement.executeUpdate(query);
-			this.log.info("Added column: "+columnname+" "+columntype);
+			Connection connection = requireConnection();
+			String query = "ALTER TABLE " + this.tabla + " ADD " + columnname + " " + columntype;
+			try (PreparedStatement statement = connection.prepareStatement(query)) {
+				statement.executeUpdate();
+				if (columnname != null) {
+					this.columns.put(columnname.toLowerCase(), columntype);
+				}
+				this.log.info("Added column: " + columnname + " " + columntype);
+			}
 		} catch (SQLException e) {
-			// TODO Auto-generated catch block
-			e.printStackTrace();
-			this.log.alert("The table "+this.tabla+" does not exist");
-		}finally{
-			cleanup(statement,result);
+			this.log.error("Could not add column " + columnname + " on table " + this.tabla, e);
+			this.log.alert("The table " + this.tabla + " does not exist");
+		} finally {
+			lock.unlock();
 		}
 	}
-	
+
 	@Override
-	public void changeColumnType(String columnname,String columntype) {
-		Connection connection = null;
-		Statement statement = null;
-		ResultSet result = null;
+	public void changeColumnType(String columnname, String columntype) {
+		ReentrantLock lock = coreconnection.getLock();
+		lock.lock();
 		try {
-			connection = coreconnection.getConnection();
-			String query = "ALTER TABLE "+this.tabla+" MODIFY "+columnname+" "+columntype;
-			statement = connection.createStatement();
-			result = statement.executeQuery(query);
-			this.log.info("Change column Type of "+columnname+" for: "+columntype);
+			Connection connection = requireConnection();
+			String query = "ALTER TABLE " + this.tabla + " MODIFY " + columnname + " " + columntype;
+			try (PreparedStatement statement = connection.prepareStatement(query)) {
+				statement.executeUpdate();
+				if (columnname != null) {
+					this.columns.put(columnname.toLowerCase(), columntype);
+				}
+				this.log.info("Change column Type of " + columnname + " for: " + columntype);
+			}
 		} catch (SQLException e) {
-			this.log.alert("The table "+this.tabla+" does not exist");
-		}finally{
-			cleanup(statement,result);
+			this.log.alert("The table " + this.tabla + " does not support MODIFY or does not exist: " + e.getMessage());
+		} finally {
+			lock.unlock();
 		}
 	}
-	
+
 	@Override
-	public void build(String ...paramsString) {
-		Connection connection = null;
-		Statement statement = null;
+	public void build(String... paramsString) {
 		this.log.info("Creating table " + this.tabla);
-		String query = "";
-		for (int i = 0; i<paramsString.length;i++) {
-			if(i==(paramsString.length - 1)) {
-				query = query + paramsString[i]+");";
-			}else {
-				query = query + paramsString[i]+", ";
+		StringBuilder query = new StringBuilder();
+		query.append("CREATE TABLE IF NOT EXISTS ")
+				.append(this.tabla)
+				.append(" (id INTEGER PRIMARY KEY AUTOINCREMENT");
+		if (paramsString != null) {
+			for (String param : paramsString) {
+				if (param != null && !param.trim().isEmpty()) {
+					query.append(", ").append(param.trim());
+				}
 			}
 		}
+		query.append(");");
+		ReentrantLock lock = coreconnection.getLock();
+		lock.lock();
 		try {
-			connection = coreconnection.getConnection();
-			statement = connection.createStatement();
-			statement.executeUpdate("CREATE TABLE IF NOT EXISTS "+this.tabla+" (id INTEGER PRIMARY KEY AUTOINCREMENT, " + query);
+			Connection connection = requireConnection();
+			try (PreparedStatement statement = connection.prepareStatement(query.toString())) {
+				statement.executeUpdate();
+			}
 		} catch (SQLException e) {
-			// TODO Auto-generated catch block
-			e.printStackTrace();
-		}finally{
-			cleanup(statement,null);
+			this.log.fatalError("Could not build table: " + this.tabla, e);
+		} finally {
+			lock.unlock();
 		}
 	}
-	
+
 	@Override
-	public boolean checkData(CoreWHERE paranWhere,String paranString) {
-		boolean existe = false;
-		Connection connection = null;
-		Statement statement = null;
-		ResultSet result = null;
+	public boolean checkData(CoreWHERE paranWhere, String paranString) {
 		try {
-			String query = "SELECT '"+paranString+"' FROM "+this.tabla+" WHERE "+paranWhere.get()+";";
-			connection = coreconnection.getConnection();
-			statement = connection.createStatement();
-			result = statement.executeQuery(query);
-			existe = result.next();
-		}catch (SQLException e) {
-			e.printStackTrace();
-			existe = true;
-		}finally{
-			cleanup(statement,result);
+			return checkDataOrThrow(paranWhere, paranString);
+		} catch (SQLException e) {
+			this.log.error("SQLException on checkData for table " + this.tabla, e);
+			return false;
 		}
-		return existe;
 	}
-	
+
+	@Override
+	public boolean checkDataOrThrow(CoreWHERE paranWhere, String paranString) throws SQLException {
+		String query = "SELECT 1 FROM " + this.tabla + CoreSQLSupport.buildWhereSql(paranWhere) + " LIMIT 1";
+		List<Object> params = CoreSQLSupport.getWhereParams(paranWhere);
+		ReentrantLock lock = coreconnection.getLock();
+		lock.lock();
+		try {
+			Connection connection = requireConnection();
+			try (PreparedStatement statement = connection.prepareStatement(query)) {
+				CoreSQLSupport.bindParameters(statement, params);
+				try (ResultSet result = statement.executeQuery()) {
+					return result.next();
+				}
+			}
+		} finally {
+			lock.unlock();
+		}
+	}
+
 	@Override
 	public void insert(String... args) {
-		// TODO Auto-generated method stub
-		String data = "";
-		String value = "";
-		for(int i =0; i<args.length;i++) {
-			if(!args[i].trim().contains(":")) {
-				continue;
-			}
-			String[] local = args[i].trim().split(":");
-			if(local.length<2) {
-				continue;
-			}
-			String locaData = local[0].trim();
-			String locaValue = local[1].trim();
-			
-			if(i==(args.length - 1)) {
-				data = data + locaData;
-				value = value + "'"+locaValue+"'";
-			}else {
-				data = data + locaData +",";
-				value = value + "'"+locaValue +"',";
-			}		
+		CoreSQLSupport.KeyValuePairs pairs = CoreSQLSupport.parseKeyValueArgs(args);
+		if (pairs.isEmpty()) {
+			this.log.alert("Skipped empty insert on table " + this.tabla);
+			return;
 		}
-		Connection connection = null;
-		Statement statement = null;
-	    ResultSet result = null;
-	    String query = "INSERT INTO "+this.tabla+" ("+data+") VALUES ("+value+");";
+		String query = "INSERT INTO " + this.tabla
+				+ " (" + CoreSQLSupport.joinColumnList(pairs.columns) + ")"
+				+ " VALUES (" + CoreSQLSupport.buildPlaceholders(pairs.values.size()) + ");";
+		ReentrantLock lock = coreconnection.getLock();
+		lock.lock();
 		try {
-			connection = coreconnection.getConnection();
-			statement = connection.createStatement();
-			statement.executeUpdate(query);
+			Connection connection = requireConnection();
+			try (PreparedStatement statement = connection.prepareStatement(query)) {
+				CoreSQLSupport.bindParameters(statement, pairs.values);
+				statement.executeUpdate();
+			}
 		} catch (SQLException e) {
-			// TODO Auto-generated catch block
-			this.log.error("Could not create getter statement on insert: "+query);
-			e.printStackTrace();
-		}
-		finally{
-			cleanup(statement,result);
+			this.log.error("Could not execute prepared statement on insert: " + query, e);
+		} finally {
+			lock.unlock();
 		}
 	}
-	
+
 	@Override
-	public String get(CoreWHERE paranWhere,String paranString) {
+	public String get(CoreWHERE paranWhere, String paranString) {
 		String value = "";
-		String query = "SELECT "+paranString+" FROM "+this.tabla+" WHERE "+paranWhere.get()+";";
-		Connection connection = null;
-		Statement statement = null;
-		ResultSet result = null;
+		String col = paranString.trim();
+		String query = "SELECT " + col + " FROM " + this.tabla + CoreSQLSupport.buildWhereSql(paranWhere) + " LIMIT 1;";
+		List<Object> params = CoreSQLSupport.getWhereParams(paranWhere);
+		ReentrantLock lock = coreconnection.getLock();
+		lock.lock();
 		try {
-			connection = coreconnection.getConnection();
-			statement = connection.createStatement();
-			result = statement.executeQuery(query);
-			if ((result != null) && (result.next())){
-				value = result.getString(paranString);
-			}
-		}catch (SQLException e) {
-			this.log.error("Could not create getter statement on get: "+query);
-			e.printStackTrace();
-		}finally{
-			cleanup(statement,result);
-		}
-		return value;
-	}
-	
-	
-	@Override
-	public HashMap<String, String> get(CoreWHERE paranWhere,String... paranString) {
-		HashMap<String, String> value = new HashMap<String, String>();
-		String getData = "";
-		for(int i =0 ; i<paranString.length ; i++) {
-			if(i==(paranString.length - 1)) {
-				getData = getData +paranString[i].trim();
-			}else {
-				getData = getData +paranString[i].trim()+",";
-			}
-		}
-		String query = "SELECT "+getData+" FROM "+this.tabla+" WHERE "+paranWhere.get()+";";
-		Connection connection = null;
-		Statement statement = null;
-		ResultSet result = null;
-		try {
-			connection = coreconnection.getConnection();
-			statement = connection.createStatement();
-			result = statement.executeQuery(query);
-			if ((result != null) && (result.next())){
-				for(int i =0 ; i<paranString.length ; i++) {
-					value.put(paranString[i], result.getString(paranString[i]));
+			Connection connection = requireConnection();
+			try (PreparedStatement statement = connection.prepareStatement(query)) {
+				CoreSQLSupport.bindParameters(statement, params);
+				try (ResultSet result = statement.executeQuery()) {
+					if (result.next()) {
+						value = result.getString(col);
+					}
 				}
 			}
-		}catch (SQLException e) {
-			this.log.fatalError("Could not create getter statement on get: "+query,e);
-			e.printStackTrace();
-		}finally{
-			cleanup(statement,result);
+		} catch (SQLException e) {
+			this.log.error("Could not execute prepared statement on get: " + query, e);
+		} finally {
+			lock.unlock();
 		}
 		return value;
 	}
+
+	@Override
+	public HashMap<String, String> get(CoreWHERE paranWhere, String... paranString) {
+		HashMap<String, String> value = new HashMap<String, String>();
+		if (paranString == null || paranString.length == 0) {
+			return value;
+		}
+		String getData = CoreSQLSupport.joinColumns(paranString);
+		String query = "SELECT " + getData + " FROM " + this.tabla + CoreSQLSupport.buildWhereSql(paranWhere) + " LIMIT 1;";
+		List<Object> params = CoreSQLSupport.getWhereParams(paranWhere);
+		ReentrantLock lock = coreconnection.getLock();
+		lock.lock();
+		try {
+			Connection connection = requireConnection();
+			try (PreparedStatement statement = connection.prepareStatement(query)) {
+				CoreSQLSupport.bindParameters(statement, params);
+				try (ResultSet result = statement.executeQuery()) {
+					if (result.next()) {
+						for (int i = 0; i < paranString.length; i++) {
+							value.put(paranString[i], result.getString(paranString[i].trim()));
+						}
+					}
+				}
+			}
+		} catch (SQLException e) {
+			this.log.fatalError("Could not execute prepared statement on get: " + query, e);
+		} finally {
+			lock.unlock();
+		}
+		return value;
+	}
+
 	@Override
 	public List<HashMap<String, String>> getAll(CoreWHERE paranWhere, String criterio, String... paranString) {
-		String getData = "";
-		for(int i =0 ; i<paranString.length ; i++) {
-			if(i==(paranString.length - 1)) {
-				getData = getData +paranString[i].trim();
-			}else {
-				getData = getData +paranString[i].trim()+",";
-			}
+		if (paranString == null || paranString.length == 0) {
+			return new ArrayList<HashMap<String, String>>();
 		}
-		List<HashMap<String, String>> lista = new ArrayList<HashMap<String, String>>();
-		String query;
+		String getData = CoreSQLSupport.joinColumns(paranString);
+		StringBuilder query = new StringBuilder();
+		query.append("SELECT ").append(getData).append(" FROM ").append(this.tabla)
+				.append(CoreSQLSupport.buildWhereSql(paranWhere));
 		if (criterio != null && !criterio.trim().isEmpty()) {
-			query = "SELECT "+getData+" FROM "+this.tabla+" WHERE "+paranWhere.get()+" "+criterio+";";
-		} else {
-			query = "SELECT "+getData+" FROM "+this.tabla+" WHERE "+paranWhere.get()+";";
+			query.append(' ').append(criterio.trim());
 		}
-		Connection connection = null;
-		Statement statement = null;
-		ResultSet result = null;
+		query.append(';');
+		List<Object> params = CoreSQLSupport.getWhereParams(paranWhere);
+		ReentrantLock lock = coreconnection.getLock();
+		lock.lock();
 		try {
-			connection = coreconnection.getConnection();
-			statement = connection.createStatement();
-			result = statement.executeQuery(query);
-			while ((result != null) && (result.next())){
-				HashMap<String, String> values = new HashMap<String, String>();
-				for(int i =0 ; i<paranString.length ; i++) {
-					values.put(paranString[i], result.getString(paranString[i]));
+			Connection connection = requireConnection();
+			try (PreparedStatement statement = connection.prepareStatement(query.toString())) {
+				CoreSQLSupport.bindParameters(statement, params);
+				try (ResultSet result = statement.executeQuery()) {
+					return CoreSQLSupport.readSelectedRows(result, paranString);
 				}
-				lista.add(values);
 			}
-		}catch (SQLException e) {
-			this.log.fatalError("Could not create getter statement on get: "+query,e);
-			e.printStackTrace();
-		}finally{
-			cleanup(statement,result);
+		} catch (SQLException e) {
+			this.log.fatalError("Could not execute prepared statement on getAll: " + query, e);
+		} finally {
+			lock.unlock();
 		}
-		return lista;
+		return new ArrayList<HashMap<String, String>>();
 	}
-	
+
 	@Override
 	public List<HashMap<String, String>> getAll(String criterio, String... paranString) {
-		String getData = "";
-		for(int i =0 ; i<paranString.length ; i++) {
-			if(i==(paranString.length - 1)) {
-				getData = getData +paranString[i].trim();
-			}else {
-				getData = getData +paranString[i].trim()+",";
-			}
+		if (paranString == null || paranString.length == 0) {
+			return new ArrayList<HashMap<String, String>>();
 		}
-		List<HashMap<String, String>> lista = new ArrayList<HashMap<String, String>>();
-		String query = "SELECT "+getData+" FROM "+this.tabla+" "+criterio+";";
-		Connection connection = null;
-		Statement statement = null;
-		ResultSet result = null;
+		String getData = CoreSQLSupport.joinColumns(paranString);
+		StringBuilder query = new StringBuilder();
+		query.append("SELECT ").append(getData).append(" FROM ").append(this.tabla);
+		if (criterio != null && !criterio.trim().isEmpty()) {
+			query.append(' ').append(criterio.trim());
+		}
+		query.append(';');
+		ReentrantLock lock = coreconnection.getLock();
+		lock.lock();
 		try {
-			connection = coreconnection.getConnection();
-			statement = connection.createStatement();
-			result = statement.executeQuery(query);
-			while ((result != null) && (result.next())){
-				HashMap<String, String> values = new HashMap<String, String>();
-				for(int i =0 ; i<paranString.length ; i++) {
-					values.put(paranString[i], result.getString(paranString[i]));
-				}
-				lista.add(values);
+			Connection connection = requireConnection();
+			try (PreparedStatement statement = connection.prepareStatement(query.toString());
+					ResultSet result = statement.executeQuery()) {
+				return CoreSQLSupport.readSelectedRows(result, paranString);
 			}
-		}catch (SQLException e) {
-			this.log.fatalError("Could not create getter statement on get: "+query,e);
-			e.printStackTrace();
-		}finally{
-			cleanup(statement,result);
-		}
-		return lista;
-	}
-	
-	@Override
-	public void update(CoreWHERE paranWhere,String... args) {
-		String data = "";
-		for(int i =0; i<args.length;i++) {
-			if(!args[i].trim().contains(":")) {
-				continue;
-			}
-			String[] local = args[i].trim().split(":");
-			if(local.length<2) {
-				continue;
-			}
-			String locaData = local[0].trim();
-			String locaValue = local[1].trim();
-			
-			if(i==(args.length - 1)) {
-				data = data + locaData +"='"+locaValue+"'";
-				
-			}else {
-				data = data + locaData +"='"+locaValue+"',";
-			}	
-		}
-		Connection connection = null;
-		Statement statement = null;
-	    ResultSet result = null;
-	    String query = "UPDATE "+this.tabla+" SET "+data+" WHERE "+paranWhere.get() +";";
-		try {
-			connection = coreconnection.getConnection();
-			statement = connection.createStatement();
-			statement.executeUpdate(query);
 		} catch (SQLException e) {
-			// TODO Auto-generated catch block
-			this.log.fatalError("Could not create getter statement on update: "+query,e);
+			this.log.fatalError("Could not execute prepared statement on getAll: " + query, e);
+		} finally {
+			lock.unlock();
 		}
-		finally{
-			cleanup(statement,result);
+		return new ArrayList<HashMap<String, String>>();
+	}
+
+	@Override
+	public void update(CoreWHERE paranWhere, String... args) {
+		CoreSQLSupport.KeyValuePairs pairs = CoreSQLSupport.parseKeyValueArgs(args);
+		if (pairs.isEmpty()) {
+			this.log.alert("Skipped empty update on table " + this.tabla);
+			return;
+		}
+		String query = "UPDATE " + this.tabla
+				+ " SET " + CoreSQLSupport.buildSetClause(pairs.columns)
+				+ CoreSQLSupport.buildWhereSql(paranWhere) + ";";
+		List<Object> whereParams = CoreSQLSupport.getWhereParams(paranWhere);
+		ReentrantLock lock = coreconnection.getLock();
+		lock.lock();
+		try {
+			Connection connection = requireConnection();
+			try (PreparedStatement statement = connection.prepareStatement(query)) {
+				CoreSQLSupport.bindParameters(statement, 1, pairs.values);
+				CoreSQLSupport.bindParameters(statement, pairs.values.size() + 1, whereParams);
+				statement.executeUpdate();
+			}
+		} catch (SQLException e) {
+			this.log.fatalError("Could not execute prepared statement on update: " + query, e);
+		} finally {
+			lock.unlock();
 		}
 	}
 
 	@Override
 	public void update(String... args) {
-		String data = "";
-		for(int i =0; i<args.length;i++) {
-			if(!args[i].trim().contains(":")) {
-				continue;
-			}
-			String[] local = args[i].trim().split(":");
-			if(local.length<2) {
-				continue;
-			}
-			String locaData = local[0].trim();
-			String locaValue = local[1].trim();
-			
-			if(i==(args.length - 1)) {
-				data = data + locaData +"='"+locaValue+"'";
-				
-			}else {
-				data = data + locaData +"='"+locaValue+"',";
-			}	
-		}
-		Connection connection = null;
-		Statement statement = null;
-	    ResultSet result = null;
-	    String query = "UPDATE "+this.tabla+" SET "+data+";";
-		try {
-			connection = coreconnection.getConnection();
-			statement = connection.createStatement();
-			statement.executeUpdate(query);
-			
-		} catch (SQLException e) {
-			// TODO Auto-generated catch block
-			this.log.fatalError("Could not create getter statement on update: "+query,e);
-		}
-		finally{
-			cleanup(statement,result);
-		}
+		update((CoreWHERE) null, args);
 	}
-	
+
 	@Override
 	public void delete(CoreWHERE paranWhere) {
-		Connection connection = null;
-		Statement statement = null;
-	    ResultSet result = null;
-	    String query = "DELETE FROM "+this.tabla+" WHERE "+paranWhere.get() +";";
+		String query = "DELETE FROM " + this.tabla + CoreSQLSupport.buildWhereSql(paranWhere) + ";";
+		List<Object> params = CoreSQLSupport.getWhereParams(paranWhere);
+		ReentrantLock lock = coreconnection.getLock();
+		lock.lock();
 		try {
-			connection = coreconnection.getConnection();
-			statement = connection.createStatement();
-			statement.executeUpdate(query);
+			Connection connection = requireConnection();
+			try (PreparedStatement statement = connection.prepareStatement(query)) {
+				CoreSQLSupport.bindParameters(statement, params);
+				statement.executeUpdate();
+			}
 		} catch (SQLException e) {
-			// TODO Auto-generated catch block
-			this.log.fatalError("Could not create getter statement on delete: "+query,e);
-		}
-		finally{
-			cleanup(statement,result);
+			this.log.fatalError("Could not execute prepared statement on delete: " + query, e);
+		} finally {
+			lock.unlock();
 		}
 	}
-	
+
+	@Override
 	public void close() {
 		coreconnection.close();
 	}
-	
+
 	@Override
 	public void table(String table) {
 		this.tabla = table;
 	}
-	
+
 	@Override
 	public void executeUpdate(String query) {
-		Connection connection = null;
-		Statement statement = null;
-	    ResultSet result = null;
 		try {
-			connection = coreconnection.getConnection();
-			statement = connection.createStatement();
-			statement.executeUpdate(query);
-			
+			executeUpdate(query, new Object[0]);
 		} catch (SQLException e) {
-			// TODO Auto-generated catch block
-			this.log.fatalError("Could not create getter statement on insert: "+query,e);
-			e.printStackTrace();
+			this.log.fatalError("Could not execute prepared statement on executeUpdate: " + query, e);
 		}
-		finally{
-			cleanup(statement,result);
+	}
+
+	@Override
+	public int executeUpdate(String sql, Object... params) throws SQLException {
+		ReentrantLock lock = coreconnection.getLock();
+		lock.lock();
+		try {
+			Connection connection = requireConnection();
+			try (PreparedStatement statement = connection.prepareStatement(sql)) {
+				CoreSQLSupport.bindParameters(statement, params);
+				return statement.executeUpdate();
+			}
+		} finally {
+			lock.unlock();
 		}
+	}
+
+	@Override
+	public <T> T query(String sql, CoreResultSetMapper<T> mapper, Object... params) throws SQLException {
+		ReentrantLock lock = coreconnection.getLock();
+		lock.lock();
+		try {
+			Connection connection = requireConnection();
+			try (PreparedStatement statement = connection.prepareStatement(sql)) {
+				CoreSQLSupport.bindParameters(statement, params);
+				try (ResultSet result = statement.executeQuery()) {
+					return mapper.map(result);
+				}
+			}
+		} finally {
+			lock.unlock();
+		}
+	}
+
+	@Override
+	public List<HashMap<String, String>> queryRows(String sql, Object... params) throws SQLException {
+		return query(sql, CoreSQLSupport::readAllRows, params);
 	}
 }
