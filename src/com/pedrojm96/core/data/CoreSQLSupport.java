@@ -185,4 +185,20 @@ final class CoreSQLSupport {
 		}
 		return rows;
 	}
+
+	static String validateColumnList(String columnExpression) {
+		if (columnExpression == null || columnExpression.trim().isEmpty()) {
+			throw new IllegalArgumentException("SQL column list cannot be null or empty");
+		}
+		String[] parts = columnExpression.split(",");
+		StringBuilder sb = new StringBuilder();
+		for (int i = 0; i < parts.length; i++) {
+			String validated = CoreSQL.validateIdentifier(parts[i], "column name");
+			if (i > 0) {
+				sb.append(", ");
+			}
+			sb.append(validated);
+		}
+		return sb.toString();
+	}
 }

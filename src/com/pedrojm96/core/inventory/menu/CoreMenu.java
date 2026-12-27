@@ -18,6 +18,7 @@ import com.pedrojm96.core.CoreColor;
 import com.pedrojm96.core.CoreMaterial;
 import com.pedrojm96.core.CorePlugin;
 import com.pedrojm96.core.CoreVersion;
+import com.pedrojm96.core.effect.CoreSoundCompat;
 
 
 /**
@@ -106,7 +107,7 @@ public class CoreMenu {
 	    	retorno = "RED_STAINED_GLASS_PANE";
 	    	break;
 	    case 13:
-	    	retorno = "GREEN_STAINED_GLASS_PAN";
+	    	retorno = "GREEN_STAINED_GLASS_PANE";
 	    	break;
 	    case 12:
 	    	retorno = "BROWN_STAINED_GLASS_PANE";
@@ -136,7 +137,7 @@ public class CoreMenu {
 	    	retorno = "YELLOW_STAINED_GLASS_PANE";
 	    	break;
 	    case 3:
-	    	retorno = "LIGHT_BLUE_STAINED_GLASS_PAN";
+	    	retorno = "LIGHT_BLUE_STAINED_GLASS_PANE";
 	    	break;
 	    case 2:
 	    	retorno = "MAGENTA_STAINED_GLASS_PANE";
@@ -230,17 +231,11 @@ public class CoreMenu {
 	}
 	
 	public void setSound(String sound){
-		if(sound==null || sound.isEmpty()){
+		if(sound==null || sound.trim().isEmpty()){
 			this.sound = null;
 		}else{
-			try{
-				this.sound = Sound.valueOf(sound);
-			}catch(Exception ex){
-				this.sound = null;
-			}
-			catch(IncompatibleClassChangeError ex){
-				this.sound = null;
-			}
+			Sound resolved = CoreSoundCompat.resolve(sound);
+			this.sound = resolved != null ? resolved : null;
 		}
 	}
 	

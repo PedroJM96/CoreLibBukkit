@@ -476,4 +476,28 @@ public class CoreSQLite implements CoreSQL {
 	public List<HashMap<String, String>> queryRows(String sql, Object... params) throws SQLException {
 		return query(sql, CoreSQLSupport::readAllRows, params);
 	}
+
+	@Override
+	public boolean ensureIndex(String indexName, String columnName, boolean unique) {
+		String safeTable = CoreSQL.validateTableName(this.tabla);
+		String safeIndex = CoreSQL.validateIdentifier(indexName, "index name");
+		String safeColumns = CoreSQLSupport.validateColumnList(columnName);
+		String createSql = "CREATE " + (unique ? "UNIQUE " : "") + "INDEX IF NOT EXISTS "
+				+ safeIndex + " ON " + safeTable + " (" + safeColumns + ")";
+		ReentrantLock lock = coreconnection.getLock();
+		lock.lock();
+		try {
+			Connection connection = requireConnection();
+			try (PreparedStatement statement = connection.prepareStatement(createSql)) {
+				statement.executeUpdate();
+				return true;
+			}
+		} catch (SQLException e) {
+			this.log.alert("Could not create " + (unique ? "UNIQUE " : "") + "index " + safeIndex
+					+ " on " + safeTable + ": " + e.getMessage());
+			return false;
+		} finally {
+			lock.unlock();
+		}
+	}
 }

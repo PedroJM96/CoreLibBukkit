@@ -1,11 +1,7 @@
 package com.pedrojm96.core.effect;
 
-import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.entity.Player;
-import org.bukkit.util.Vector;
-
-import xyz.xenondevs.particle.ParticleEffect;
 
 
 /**
@@ -13,8 +9,10 @@ import xyz.xenondevs.particle.ParticleEffect;
  * 
  * @author PedroJM96
  * @version 1.2 05-09-2022
+ * @deprecated Usar {@link CoreParticleCompat} para soporte multi-version 1.8.8–26.4+ sin dependencias externas.
  *
  */
+@Deprecated
 public enum CoreParticleEffect {
 	
 	//minecraft 1.8.8
@@ -382,10 +380,10 @@ public enum CoreParticleEffect {
 	MOB_APPEARANCE;
 	
 	public void playAll(Location loc, float xOffset, float yOffset, float zOffset, float speed, int count,int... extra) {
-		ParticleEffect.valueOf(this.name()).display(loc,new Vector(xOffset, yOffset, zOffset),speed,count,null, Bukkit.getOnlinePlayers()  );
+		CoreParticleCompat.spawn(loc, this.name(), count, xOffset, yOffset, zOffset, speed);
 	}
 	
 	public void play(Player player,Location loc, float xOffset, float yOffset, float zOffset, float speed, int count,int... extra) {
-		ParticleEffect.valueOf(this.name()).display(loc,new Vector(xOffset, yOffset, zOffset),speed,count,null, player );
+		CoreParticleCompat.spawn(player, loc, this.name(), count, xOffset, yOffset, zOffset, speed);
 	}
 }

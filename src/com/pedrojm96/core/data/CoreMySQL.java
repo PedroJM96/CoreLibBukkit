@@ -375,6 +375,42 @@ public class CoreMySQL implements CoreSQL {
 	}
 
 	@Override
+	public boolean ensureIndex(String indexName, String columnName, boolean unique) {
+		String safeTable = CoreSQL.validateTableName(this.tabla);
+		String safeIndex = CoreSQL.validateIdentifier(indexName, "index name");
+		String safeColumns = CoreSQLSupport.validateColumnList(columnName);
+		String checkSql = "SELECT COUNT(1) FROM INFORMATION_SCHEMA.STATISTICS "
+				+ "WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND INDEX_NAME = ?";
+		String createSql = "CREATE " + (unique ? "UNIQUE " : "") + "INDEX "
+				+ safeIndex + " ON " + safeTable + " (" + safeColumns + ")";
+		try (Connection connection = coreconnection.getConnection()) {
+			try (PreparedStatement checkStatement = connection.prepareStatement(checkSql)) {
+				checkStatement.setString(1, safeTable);
+				checkStatement.setString(2, safeIndex);
+				try (ResultSet result = checkStatement.executeQuery()) {
+					if (result.next() && result.getInt(1) > 0) {
+						return true;
+					}
+				}
+			}
+			try (PreparedStatement createStatement = connection.prepareStatement(createSql)) {
+				createStatement.executeUpdate();
+				this.log.info("Created " + (unique ? "UNIQUE " : "") + "index " + safeIndex
+						+ " on " + safeTable + " (" + safeColumns + ")");
+				return true;
+			}
+		} catch (SQLException e) {
+			if (e.getErrorCode() == 1061) {
+				// Duplicate key name (condicion de carrera entre nodos).
+				return true;
+			}
+			this.log.alert("Could not create " + (unique ? "UNIQUE " : "") + "index " + safeIndex
+					+ " on " + safeTable + ": " + e.getMessage());
+			return false;
+		}
+	}
+
+	@Override
 	public Connection getConnection() throws SQLException {
 		return coreconnection.getConnection();
 	}

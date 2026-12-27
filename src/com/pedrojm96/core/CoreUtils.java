@@ -24,10 +24,13 @@ import org.bukkit.World;
 import org.bukkit.attribute.Attribute;
 import org.bukkit.attribute.AttributeInstance;
 import org.bukkit.entity.Player;
+import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryEvent;
+import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.PlayerInventory;
 import org.bukkit.inventory.meta.ItemMeta;
+import org.bukkit.plugin.Plugin;
 
 import com.google.gson.Gson;
 import com.google.gson.JsonArray;
@@ -666,6 +669,68 @@ public class CoreUtils {
 		} catch (Throwable ignored) {
 			return false;
 		}
+	 }
+
+	 /**
+	  * Ejecuta una tarea de forma segura en el hilo principal del servidor.
+	  * Si ya se encuentra en el hilo principal la ejecuta directamente; en caso contrario
+	  * la programa mediante {@code Bukkit.getScheduler().runTask(plugin, task)} si el plugin sigue habilitado.
+	  */
+	 public static void runSync(Plugin plugin, Runnable task) {
+		if (task == null) {
+			return;
+		}
+		if (Bukkit.isPrimaryThread()) {
+			if (plugin == null || plugin.isEnabled()) {
+				task.run();
+			}
+			return;
+		}
+		if (plugin != null && plugin.isEnabled()) {
+			Bukkit.getScheduler().runTask(plugin, task);
+		}
+	 }
+
+	 /**
+	  * Delega en {@link CoreEventCompat#isOffHand(PlayerInteractEvent)}.
+	  */
+	 public static boolean isOffHand(PlayerInteractEvent event) {
+		return CoreEventCompat.isOffHand(event);
+	 }
+
+	 /**
+	  * Delega en {@link CoreEventCompat#isTopInventoryClick(InventoryClickEvent)}.
+	  */
+	 public static boolean isTopInventoryClick(InventoryClickEvent event) {
+		return CoreEventCompat.isTopInventoryClick(event);
+	 }
+
+	 /**
+	  * Delega en {@link CoreNumberFormat#formatNumber(double)}.
+	  */
+	 public static String formatNumber(double value) {
+		return CoreNumberFormat.formatNumber(value);
+	 }
+
+	 /**
+	  * Delega en {@link CoreNumberFormat#formatNumber(long)}.
+	  */
+	 public static String formatNumber(long value) {
+		return CoreNumberFormat.formatNumber(value);
+	 }
+
+	 /**
+	  * Delega en {@link CoreNumberFormat#formatNumberShort(long)}.
+	  */
+	 public static String formatNumberShort(long value) {
+		return CoreNumberFormat.formatNumberShort(value);
+	 }
+
+	 /**
+	  * Delega en {@link CoreNumberFormat#formatNumberShort(double)}.
+	  */
+	 public static String formatNumberShort(double value) {
+		return CoreNumberFormat.formatNumberShort(value);
 	 }
     
 }

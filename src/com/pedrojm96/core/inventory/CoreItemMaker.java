@@ -139,7 +139,7 @@ public class CoreItemMaker {
 	 * </ol>
 	 */
 	@SuppressWarnings("deprecation")
-	static boolean applySkullTexture(SkullMeta skullMeta, String value, String signature, boolean isDirectUrl, CoreLog log) {
+	public static boolean applySkullTexture(SkullMeta skullMeta, String value, String signature, boolean isDirectUrl, CoreLog log) {
 		if (skullMeta == null || value == null || value.isEmpty()) {
 			return false;
 		}
